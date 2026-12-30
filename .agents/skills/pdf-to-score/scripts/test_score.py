@@ -81,6 +81,63 @@ class TestScore(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "P1 bar 1 voice 2 missing 1 quarter"):
             score.validate_xml(self.path)
 
+    def test_interrupted_cross_bar_tie(self):
+        for interruption in ("note", "rest"):
+            with self.subTest(interruption=interruption):
+                root = score.et.fromstring(EXAMPLE)
+                bar = root.find("part/measure[@number='2']")
+                other = bar.findall("note")[1]
+                if interruption == "rest":
+                    other.replace(other.find("pitch"), score.et.Element("rest"))
+                bar.insert(0, other)
+                score.et.ElementTree(root).write(self.path)
+                with self.assertRaisesRegex(
+                    ValueError, "P1 bar 2 voice 1 E4.*tie.*expected 4.*got 6"
+                ):
+                    score.validate_xml(self.path)
+
+    def test_open_tie_reports_origin(self):
+        xml = EXAMPLE.replace('<tie type="stop"/>', "")
+        root = score.et.fromstring(xml)
+        root.findall("part/measure")[1].find("note/pitch/step").text = "F"
+        score.et.ElementTree(root).write(self.path)
+        with self.assertRaisesRegex(ValueError, "P1 bar 1 voice 1 E4 missing tie stop"):
+            score.validate_xml(self.path)
+
+    def test_tie_chain(self):
+        root = score.et.fromstring(EXAMPLE)
+        middle, last = root.findall("part/measure")[1].findall("note")
+        middle.find("tie").addnext(score.et.Element("tie", type="start"))
+        last.find("pitch/step").text = "E"
+        last.find("duration").addnext(score.et.Element("tie", type="stop"))
+        score.et.ElementTree(root).write(self.path)
+        score.validate_xml(self.path)
+
+    def test_simultaneous_ties_in_independent_voices(self):
+        self.add_second_voice(
+            "<note><rest/><duration>8</duration><voice>2</voice></note>"
+            "<note><pitch><step>E</step><octave>4</octave></pitch>"
+            '<duration>8</duration><tie type="start"/><voice>2</voice></note>'
+        )
+        continuation = (
+            "<backup><duration>16</duration></backup>"
+            "<note><pitch><step>E</step><octave>4</octave></pitch>"
+            '<duration>16</duration><tie type="stop"/><voice>2</voice></note>'
+        )
+        right = '<barline location="right">'
+        self.path.write_text(self.path.read_text().replace(right, continuation + right))
+        score.validate_xml(self.path)
+
+    def test_tie_from_pickup_with_new_divisions(self):
+        xml = EXAMPLE.replace('number="1"', 'number="1" implicit="yes"')
+        xml = xml.replace("duration>16", "duration>4").replace("whole", "quarter")
+        xml = xml.replace(
+            '<measure number="2">',
+            '<measure number="2"><attributes><divisions>8</divisions></attributes>',
+        )
+        self.path.write_text(xml.replace("duration>8", "duration>16"))
+        score.validate_xml(self.path)
+
     def test_export(self):
         dest = self.path.with_suffix(".mid")
         score.export(score.check(self.path, "2"), dest, 16)
