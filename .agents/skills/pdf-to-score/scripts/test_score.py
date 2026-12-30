@@ -229,15 +229,48 @@ class TestScore(unittest.TestCase):
             self.assertIn((67, base + 6.25, base + 8), spans)
         self.assertEqual(len(spans), 10)
 
-    def test_audit_still_rejects_release_before_attack(self):
-        mf = score.mido.MidiFile()
-        track = mf.add_track()
-        track.append(score.mido.Message("note_off", note=61))
-        track.append(score.mido.Message("note_on", note=61))
+    def audit_tracks(self, *tracks):
+        midi = score.mido.MidiFile(ticks_per_beat=120)
+        for messages in tracks:
+            midi.add_track().extend(messages)
         dest = self.path.with_suffix(".mid")
-        mf.save(dest)
+        midi.save(dest)
+        return score.audit(dest.read_bytes())
+
+    def test_audit_rejects_overlapping_attacks(self):
+        attack = score.mido.Message("note_on", note=60, velocity=80)
+        release = score.mido.Message("note_off", note=60, time=120)
+        for tracks in [
+            ([attack, attack.copy(time=120), release, release],),
+            (
+                [attack, release.copy(time=240)],
+                [attack.copy(time=120), release.copy(time=240)],
+            ),
+        ]:
+            with self.subTest(track_count=len(tracks)):
+                with self.assertRaisesRegex(ValueError, "channel 0, pitch 60, tick 120"):
+                    self.audit_tracks(*tracks)
+
+    def test_audit_allows_same_tick_reattack(self):
+        attack = score.mido.Message("note_on", note=60, velocity=80)
+        for kind in ("note_off", "note_on"):
+            with self.subTest(release=kind):
+                release = score.mido.Message(kind, note=60, velocity=0, time=120)
+                self.assertEqual(self.audit_tracks([attack, release, attack, release]), 2)
+
+    def test_audit_distinguishes_channels_and_pitches(self):
+        attacks = [
+            score.mido.Message("note_on", channel=channel, note=pitch)
+            for channel, pitch in [(0, 60), (1, 60), (0, 61)]
+        ]
+        releases = [msg.copy(velocity=0, time=120) for msg in attacks]
+        self.assertEqual(self.audit_tracks(attacks + releases), 3)
+
+    def test_audit_still_rejects_release_before_attack(self):
+        release = score.mido.Message("note_off", note=61)
+        attack = score.mido.Message("note_on", note=61)
         with self.assertRaisesRegex(ValueError, "Unmatched release"):
-            score.audit(dest.read_bytes())
+            self.audit_tracks([release, attack])
 
     def test_invalid(self):
         for old, new, error in [
