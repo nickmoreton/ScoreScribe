@@ -82,7 +82,8 @@ def validate_xml(path):
     for part in parts:
         require(len(part) == len(parts[0]), "Unequal written bar counts")
         meter = divisions = None
-        ties = Counter()
+        bar_start = 0
+        tie_ends = {}
         for bar in part:
             if bar.tag != "measure":
                 continue
@@ -136,20 +137,28 @@ def validate_xml(path):
                 pitch = obj.find("pitch")
                 if pitch is None:
                     continue
-                key = (
-                    voice,
-                    pitch.findtext("step"),
-                    Fraction(pitch.findtext("alter", "0")),
-                    pitch.findtext("octave"),
-                )
+                step = pitch.findtext("step")
+                alter = Fraction(pitch.findtext("alter", "0"))
+                octave = pitch.findtext("octave")
+                key = (voice, step, alter, octave)
                 types = {t.get("type") for t in obj.findall("tie")}
+                if not types and key not in tie_ends:
+                    continue
+                accidental = {-1: "b", 0: "", 1: "#"}.get(alter, f"({alter})")
+                location = f"{label} voice {voice} {step}{accidental}{octave}"
+                start = bar_start + onset
                 if "stop" in types:
-                    require(ties[key], f"{label} unmatched tie stop {key}")
-                    ties[key] -= 1
-                elif ties[key]:
-                    raise ValueError(f"{label} missing tie stop {key}")
+                    require(key in tie_ends, f"{location} unmatched tie stop")
+                    expected_end, _ = tie_ends.pop(key)
+                    require(
+                        start == expected_end,
+                        f"{location} interrupted tie at quarter offset "
+                        f"(expected {expected_end}, got {start})",
+                    )
+                elif key in tie_ends:
+                    raise ValueError(f"{location} missing tie stop")
                 if "start" in types:
-                    ties[key] += 1
+                    tie_ends[key] = (start + length, location)
             if meter:
                 require(
                     extent == meter
@@ -161,7 +170,11 @@ def validate_xml(path):
                 )
                 for voice in totals:
                     check_voice_coverage(label, voice, spans[voice], extent)
-        require(not +ties, f"Open ties {+ties}")
+            # Use the actual pickup length, independent of cursor position after backups.
+            bar_start += extent
+        if tie_ends:
+            end, origin = next(iter(tie_ends.values()))
+            raise ValueError(f"{origin} missing tie stop at quarter offset {end}")
     return root
 
 
