@@ -1,4 +1,6 @@
-# MusicCreator2
+# ScoreScribe
+
+Turn sheet music PDFs into editable MusicXML scores and playable MIDI files.
 
 Open this folder in Codex, put sheet music in `scores/`, and ask Codex to run the skill. For example
 

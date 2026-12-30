@@ -1,4 +1,6 @@
-# MusicCreator2
+# ScoreScribe
+
+Turn sheet music PDFs into editable MusicXML scores and playable MIDI files.
 
 ## PDF conversion
 
