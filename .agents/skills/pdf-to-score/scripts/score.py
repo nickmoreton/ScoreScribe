@@ -281,6 +281,56 @@ def realize_graces(played):
                         container.setElementOffset(note, at + span)
 
 
+def performance_times(played, expected):
+    """Collect sounding boundaries in quarters, excluding internal tie boundaries."""
+    attacks, releases = [], []
+    events = played.flatten().notesAndRests.stream()
+    require(events.highestTime == expected, "Ending unexplained by notes or rests")
+    for event in events.notes:
+        for note in event.notes if event.isChord else (event,):
+            if not note.tie or note.tie.type == "start":
+                attacks.append(event.offset)
+            if not note.tie or note.tie.type == "stop":
+                releases.append(event.offset + event.quarterLength)
+    return attacks, releases
+
+
+def finish_midi(data, planned, expected):
+    """Verify note timing before extending track ends over written silence."""
+    midi = mido.MidiFile(file=io.BytesIO(data))
+    unit = midi.ticks_per_beat
+    end = round(expected * unit)
+    attacks, releases = [], []
+    for track in midi.tracks:
+        tick = 0
+        for msg in track:
+            tick += msg.time
+            if msg.type == "note_on" and msg.velocity:
+                attacks.append(tick)
+            elif msg.type in ("note_on", "note_off"):
+                releases.append(tick)
+        require(track[-1].type == "end_of_track", "Missing track end")
+        require(tick <= end + 1, "MIDI extends beyond planned ending")
+        track[-1].time += max(0, end - tick)
+
+    for name, quarters, ticks in zip(
+        ("attack", "release"), planned, (attacks, releases), strict=True
+    ):
+        require(
+            len(quarters) == len(ticks),
+            f"MIDI {name} count: expected {len(quarters)}, got {len(ticks)}",
+        )
+        # music21 rounds offsets and durations separately.
+        for at, tick in zip(sorted(quarters), sorted(ticks), strict=True):
+            require(
+                abs(round(at * unit) - tick) <= 1,
+                f"MIDI {name} expected at quarter {at}, got {Fraction(tick, unit)}",
+            )
+    output = io.BytesIO()
+    midi.save(file=output)
+    return output.getvalue()
+
+
 def export(score, target, expected):
     for obj in list(score.recurse().getElementsByClass(m21.harmony.Harmony)):
         obj.activeSite.remove(obj)
@@ -291,18 +341,10 @@ def export(score, target, expected):
         f"Expected {expected} quarters, expanded parts have {lengths}",
     )
     realize_graces(played)
+    planned = performance_times(played, expected)
     mf = m21.midi.translate.streamToMidiFile(played, addEndDelay=False)
-    data = mf.writestr()
-    duration = audit(data)
-    require(
-        duration <= expected + Fraction(1, 1000), "MIDI extends beyond planned ending"
-    )
-    if duration < expected:
-        print(
-            "Check trailing rests or missing music:",
-            expected - duration,
-            "quarters after MIDI end",
-        )
+    data = finish_midi(mf.writestr(), planned, expected)
+    audit(data)
     with target.open("xb") as dest:
         dest.write(data)
 

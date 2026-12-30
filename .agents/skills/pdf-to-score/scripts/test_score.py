@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import score
@@ -147,6 +148,51 @@ class TestScore(unittest.TestCase):
             [m.note for m in midi if m.type == "note_on" and m.velocity],
             [64, 67, 64, 67],
         )
+
+    def score_with_final_rest(self):
+        self.path.write_text(
+            EXAMPLE.replace("<pitch><step>G</step><octave>4</octave></pitch>", "<rest/>")
+        )
+        return score.check(self.path, None)
+
+    def test_export_preserves_repeated_final_rest(self):
+        dest = self.path.with_suffix(".mid")
+        score.export(self.score_with_final_rest(), dest, 16)
+        midi = score.mido.MidiFile(dest)
+        tick = 0
+        attacks, releases = [], []
+        for msg in score.mido.merge_tracks(midi.tracks):
+            tick += msg.time
+            if msg.type == "note_on" and msg.velocity:
+                attacks.append(tick)
+            elif msg.type in ("note_on", "note_off"):
+                releases.append(tick)
+        unit = midi.ticks_per_beat
+        self.assertEqual(attacks, [0, 8 * unit])
+        self.assertEqual(releases, [6 * unit, 14 * unit])
+        self.assertEqual(tick, 16 * unit)
+
+    def test_export_rejects_lost_music_before_writing(self):
+        translate = score.m21.midi.translate
+        render = translate.streamToMidiFile
+        dest = self.path.with_suffix(".mid")
+
+        def truncate(played, **kwargs):
+            last = played.parts[0].getElementsByClass(score.m21.stream.Measure)[-1]
+            note = last.notes[-1]
+            if missing:
+                last.remove(note)
+            else:
+                note.quarterLength = 1
+            return render(played, **kwargs)
+
+        for missing, error in [(True, "MIDI attack"), (False, "MIDI release")]:
+            with self.subTest(error=error):
+                original = score.check(self.path, None)
+                with patch.object(translate, "streamToMidiFile", side_effect=truncate):
+                    with self.assertRaisesRegex(ValueError, error):
+                        score.export(original, dest, 16)
+                self.assertFalse(dest.exists())
 
     def test_graces_at_repeat_and_tie(self):
         grace = '<note><grace slash="yes"/><pitch><step>C</step><alter>1</alter><octave>4</octave></pitch><type>eighth</type></note>'
