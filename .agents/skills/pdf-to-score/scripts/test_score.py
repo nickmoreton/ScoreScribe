@@ -149,6 +149,25 @@ class TestScore(unittest.TestCase):
             [64, 67, 64, 67],
         )
 
+    def test_export_preserves_chord_symbol_and_offset(self):
+        self.path.write_text(EXAMPLE.replace("</harmony>", "<offset>4</offset></harmony>"))
+        dest = self.path.with_suffix(".mid")
+        harmony = score.m21.harmony.Harmony
+        for expected in (15, 16):
+            with self.subTest(expected=expected):
+                original = score.check(self.path, None)
+                (symbol,) = original.recurse().getElementsByClass(harmony)
+                self.assertEqual(symbol.offset, 1)
+                if expected == 15:
+                    with self.assertRaisesRegex(ValueError, "Expected 15 quarters"):
+                        score.export(original, dest, expected)
+                else:
+                    score.export(original, dest, expected)
+                remaining = list(original.recurse().getElementsByClass(harmony))
+                self.assertEqual(len(remaining), 1)
+                self.assertIs(remaining[0], symbol)
+                self.assertEqual(symbol.offset, 1)
+
     def score_with_final_rest(self):
         self.path.write_text(
             EXAMPLE.replace("<pitch><step>G</step><octave>4</octave></pitch>", "<rest/>")
