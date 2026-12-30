@@ -336,9 +336,9 @@ def finish_midi(data, planned, expected):
 
 
 def export(score, target, expected):
-    for obj in list(score.recurse().getElementsByClass(m21.harmony.Harmony)):
-        obj.activeSite.remove(obj)
     played = score.expandRepeats()
+    for obj in list(played.recurse().getElementsByClass(m21.harmony.Harmony)):
+        obj.activeSite.remove(obj)
     lengths = [p.highestTime for p in played.parts]
     require(
         lengths and all(v == expected for v in lengths),
