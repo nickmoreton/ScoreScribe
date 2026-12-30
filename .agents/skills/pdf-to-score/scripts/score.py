@@ -213,7 +213,7 @@ def check(path, layout):
 
 def audit(data):
     file = mido.MidiFile(file=io.BytesIO(data))
-    active = Counter()
+    active = set()
     ticks = notes = 0
     require(file.type in (0, 1), "Expected synchronous MIDI")
     for track in file.tracks:
@@ -229,12 +229,16 @@ def audit(data):
             continue
         key = (e.channel, e.note)
         if e.type == "note_on" and e.velocity:
-            active[key] += 1
+            require(
+                key not in active,
+                f"Overlapping MIDI attack: channel {e.channel}, pitch {e.note}, tick {ticks}",
+            )
+            active.add(key)
             notes += 1
         else:
-            require(active[key], f"Unmatched release {key}")
-            active[key] -= 1
-    require(notes and not +active, f"Empty or hanging MIDI notes {+active}")
+            require(key in active, f"Unmatched release {key}")
+            active.remove(key)
+    require(notes and not active, f"Empty or hanging MIDI notes {active}")
     beats = Fraction(ticks, file.ticks_per_beat)
     print(notes, "notes", beats, "quarter notes", round(file.length, 3), "seconds")
     return beats
