@@ -1,0 +1,48 @@
+---
+name: pdf-to-score
+description: Transcribe sheet music directly from a supplied PDF, including scanned pages, to editable MusicXML and full-score MIDI, or either format alone. Use for PDF-only transcription, including when existing XML or MIDI must be ignored. Use other workflows for correcting an existing score, rearranging music, or restyling PDF chord symbols.
+---
+
+# Direct PDF transcription
+
+Use the user's PDF as the sole musical source. Do not read existing scores, MIDI, prior transcription scripts, or recordings for the piece. Do not look up missing music. Resolve an ambiguous source filename before transcribing. Codex reads the notation visually. The helper renders pages, checks the new transcription and exports MIDI. It does not recognize notes by itself.
+
+Use no repository Python package, CLI, schemas or code from `src/`. Run the bundled script with uv and its inline dependencies. No project install or activation is needed. The first run may download Python packages. The included [W3C MusicXML 4.0 schemas](https://github.com/w3c/musicxml/tree/v4.0/schema) validate offline. Keep their notices intact.
+
+## Read the source
+
+From the workspace root, substitute the actual input filename. Set `tool` to the script beside this skill if installed elsewhere.
+
+```sh
+tool=".agents/skills/pdf-to-score/scripts/score.py"
+work=$(mktemp -d)
+uv run --no-project --python 3.12 "$tool" pages "scores/Title.pdf" "$work/pages"
+```
+
+For large files use batches such as `--pages 1 2 3`. Re-render ambiguous pages at `--dpi 300` or crop the source locally with PyMuPDF. Inspect the images even when text extraction succeeds. For temporary transcription scripts use `uv run --no-project --python 3.12` with inline dependencies as in the helper.
+
+- Record page dimensions, title, credits, instrumentation, clefs, transpositions, keys, meters, tempo and pickup. Map every system to written bar numbers and bar widths. A layout string such as `3,4/4,2` means two pages with two systems each.
+- Independently trace the playback route through repeats, alternate endings, D.C., D.S., Fine and coda. Sum actual performed quarter-note lengths, including partial bars and meter changes. For an indefinite fade choose a finite playback count, retain the printed instruction in notation and disclose the choice.
+- Read each staff against its own clef and key. Check accidental scope, octave marks, beams, dots, triplets, cross-staff notes, grace notes, rests, chords, ties versus slurs, and simultaneous voices. Check small alternate verse notes separately. Compare every recurrence for variations before reusing a pattern.
+- Align lyrics by verse and syllable, including melismas and elisions. Preserve printed chord symbols, diagrams, dynamics, articulations and navigation. Do not invent accompaniment or silently supply missing passages. Identify unreadable locations by page and bar.
+
+## Build one written score
+
+Construct an uncompressed MusicXML 4.0 `score-partwise` document in the temporary directory. Use music21 for notation and lxml for precise control where needed. Keep a single piano part with two staves, independent voice IDs, exact divisions and correct backup/forward timing. Use explicit rests, chord membership, sounding and visual ties, time modifications and tuplet marks. Mark genuine incomplete measures appropriately. Keep printed repeats and endings intact.
+
+For Dorico, set scaling, page size, margins, staff distances, system spacing and measure widths using the source. For example, divide 40 by a representative five-line staff height in PDF points to get tenths per point. Multiply source dimensions by this factor, and set millimeters per 40 tenths to staff height times 25.4/72. Encode the first measure of each subsequent system or page with matching print breaks across parts. Preserve space for lyrics and credits.
+
+## Check and export
+
+Use the actual layout string and independently counted performance length. The following example assumes 13 full 4/4 bars without repeats.
+
+```sh
+uv run --no-project --python 3.12 "$tool" check "$work/Title.musicxml" \
+  --layout "3,4/4,2" --midi "$work/Title.mid" --quarters 52
+```
+
+For MusicXML alone omit both MIDI options. For MIDI alone keep the new MusicXML temporary. Use fresh output names on retries. The helper validates schema, basic bar lengths and ties, compares Verovio's encoded system counts, reimports the score with music21 and, when requested, expands repeats and exports MIDI. Chord labels are omitted from playback. On-beat grace notes get up to an eighth of a quarter note each, together using at most half the anchor duration. The exporter preserves sustained ties and the next beat. Check ornaments without an anchor in the same voice separately. Diagnose discrepancies against the PDF. Never change the expected counts just to pass. For unusual meters, independent staff timing, multi-rests or atypical navigation, inspect the affected bars directly and document any limitations of the checks.
+
+- Compare the rendered notation with each source page, especially system starts, accidentals and verse changes. Render temporary previews with Verovio using encoded breaks. Layout counts alone cannot detect wrong pitches or collisions. Do not open a notation app or automate printing.
+- Check MIDI tracks, instruments, tempo and meter changes, pickups, performed order, sustained notes, endings and duration against the route. For alternate voices, complex jumps, fades, or poor automatic track separation, build an explicit performance with mido from the same new transcription. Play only the intended voice on each pass. Keep independent parts on named tracks and check for same-channel note conflicts. Run `uv run --no-project --python 3.12 "$tool" audit "$work/Title.mid"` after edits. Check any gap after the last note against printed rests. Audit checks note balance and reports timing, not musical accuracy.
+- Deliver both formats for an unrestricted invocation of this skill. Honor requests for just one format or a different destination. Copy only final requested files to `scores/` with a descriptive, unused stem such as `Title - From PDF`. Preserve existing work. Link the outputs, report validation, written and played lengths, assumptions, uncertain readings and what remains to confirm in Dorico.
