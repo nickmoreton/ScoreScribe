@@ -9,7 +9,7 @@
 
 import argparse
 import io
-from collections import Counter
+from collections import Counter, defaultdict
 from fractions import Fraction
 from itertools import groupby
 from pathlib import Path
@@ -48,6 +48,20 @@ def pages(pdf, output, dpi, selected):
             )
 
 
+def check_voice_coverage(label, voice, spans, extent):
+    # A voice may enter late. Backups can put later XML events earlier in time.
+    spans.sort()
+    end = spans[0][0]
+    missing = 0
+    for start, stop in spans:
+        missing += max(0, start - end)
+        end = max(end, stop)
+    missing += extent - end
+    if missing:
+        unit = "quarter" if missing == 1 else "quarters"
+        raise ValueError(f"{label} voice {voice} missing {missing} {unit}")
+
+
 def validate_xml(path):
     parser = et.XMLParser(load_dtd=False, resolve_entities=False, no_network=True)
     doc = et.parse(str(path), parser)
@@ -75,6 +89,8 @@ def validate_xml(path):
             label = f"{part.get('id')} bar {bar.get('number')}"
             position = extent = 0
             totals = Counter()
+            spans = defaultdict(list)
+            active_voice = None
             for obj in bar:
                 if obj.tag == "attributes":
                     if obj.find("divisions") is not None:
@@ -100,14 +116,20 @@ def validate_xml(path):
                 require(divisions, f"{label} missing divisions")
                 length = Fraction(obj.findtext("duration")) / divisions
                 if obj.tag == "backup":
+                    active_voice = None
                     position -= length
                     require(position >= 0, f"{label} backup before start")
                     continue
-                voice = obj.findtext("voice", "1")
+                # An unlabelled forward continues the current pass until a backup.
+                default_voice = "1" if obj.tag == "note" else active_voice
+                voice = obj.findtext("voice", default_voice)
                 chord = obj.find("chord") is not None
                 if not chord:
                     onset = position
                     position += length
+                    active_voice = voice
+                    if voice is not None:
+                        spans[voice].append((onset, position))
                     if obj.tag == "note":
                         totals[voice] += length
                 extent = max(extent, onset + length)
@@ -137,6 +159,8 @@ def validate_xml(path):
                 require(
                     max(totals.values(), default=0) <= meter, f"{label} overfull voice"
                 )
+                for voice in totals:
+                    check_voice_coverage(label, voice, spans[voice], extent)
         require(not +ties, f"Open ties {+ties}")
     return root
 

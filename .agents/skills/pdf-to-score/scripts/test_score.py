@@ -31,6 +31,56 @@ class TestScore(unittest.TestCase):
         self.path = Path(tmp.name) / "study.musicxml"
         self.path.write_text(EXAMPLE)
 
+    def add_second_voice(self, events, backup=16):
+        xml = self.path.read_text()
+        extra = f"<backup><duration>{backup}</duration></backup>{events}"
+        self.path.write_text(xml.replace("</measure>", extra + "</measure>", 1))
+
+    def test_incomplete_second_voice(self):
+        self.add_second_voice(
+            "<note><rest/><duration>4</duration><voice>2</voice></note>"
+        )
+        with self.assertRaisesRegex(ValueError, "P1 bar 1 voice 2 missing 3 quarters"):
+            score.validate_xml(self.path)
+
+    def test_complete_or_intentionally_partial_voice(self):
+        rest = "<note><rest/><duration>4</duration><voice>2</voice></note>"
+        skip = "<forward><duration>12</duration><voice>2</voice></forward>"
+        for backup, events in [
+            (16, rest * 4),
+            (4, rest),
+            (16, skip + rest),
+            (16, rest + skip),
+            (16, rest + "<forward><duration>12</duration></forward>"),
+        ]:
+            with self.subTest(backup=backup, events=events):
+                self.path.write_text(EXAMPLE)
+                self.add_second_voice(events, backup)
+                score.validate_xml(self.path)
+
+    def test_gap_between_entries(self):
+        rest = "<note><rest/><duration>4</duration><voice>2</voice></note>"
+        skip = "<forward><duration>8</duration><voice>3</voice></forward>"
+        self.add_second_voice(rest + skip + rest)
+        with self.assertRaisesRegex(ValueError, "P1 bar 1 voice 2 missing 2 quarters"):
+            score.validate_xml(self.path)
+
+    def test_overlap_cannot_fill_a_gap(self):
+        half = "<note><rest/><duration>8</duration><voice>2</voice></note>"
+        self.add_second_voice(half + "<backup><duration>2</duration></backup>" + half)
+        with self.assertRaisesRegex(ValueError, "P1 bar 1 voice 2 missing 1/2 quarters"):
+            score.validate_xml(self.path)
+
+    def test_pickup_uses_actual_extent(self):
+        pickup = EXAMPLE.replace('number="1"', 'number="1" implicit="yes"')
+        self.path.write_text(pickup.replace("duration>16", "duration>8"))
+        rest = "<note><rest/><duration>4</duration><voice>2</voice></note>"
+        self.add_second_voice(rest * 2, backup=8)
+        score.validate_xml(self.path)
+        self.path.write_text(self.path.read_text().replace(rest * 2, rest))
+        with self.assertRaisesRegex(ValueError, "P1 bar 1 voice 2 missing 1 quarter"):
+            score.validate_xml(self.path)
+
     def test_export(self):
         dest = self.path.with_suffix(".mid")
         score.export(score.check(self.path, "2"), dest, 16)
