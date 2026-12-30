@@ -11,5 +11,9 @@ Turn sheet music PDFs into editable MusicXML scores and playable MIDI files.
 
 ## Development
 
+- Start each task on a new branch from `main`. Choose a descriptive branch name that reflects the work, such as `fix/1-incomplete-voices` or `docs/development-workflow`.
+- Before committing, present the proposed changes and verification results for human review. Wait for explicit approval to commit.
+- Keep each commit focused on one logical change. Include related tests and documentation in the same commit.
+- Push the approved commits to the remote branch and open a pull request against `main` for human review. Share the pull request link and leave it open for review.
 - Use uv with Python 3.12. The skill declares its dependencies inline. Keep it independent of other project directories and preserve the notices in the bundled validation schemas.
 - Test changes to conversion or export with the skill’s regression tests. Keep temporary transcriptions, page images and generated files out of version control.
