@@ -8,13 +8,24 @@ Open this folder in Codex, put sheet music in `scores/`, and ask Codex to run th
 
 Codex visually transcribes the PDF. The [skill](.agents/skills/pdf-to-score/SKILL.md) includes a Python helper for page rendering, MusicXML validation, layout checks and MIDI export. The helper alone does not recognize musical notation.
 
-## Setup and checks
+## Development setup
 
-Install uv. Run these commands from this folder. The first run may download Python and dependencies. The MusicXML schemas are bundled for offline validation.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run these commands from the repository root. The first command creates `.venv` with Python 3.12 and installs the versions recorded in `uv.lock`. The first run may download Python and dependencies.
+
+```sh
+uv sync --locked
+uv run --locked python .agents/skills/pdf-to-score/scripts/score.py --help
+uv run --locked python -m unittest discover -s .agents/skills/pdf-to-score/scripts
+```
+
+The tests create temporary examples. The MusicXML schemas are bundled for offline validation. Git ignores `.venv/` and `scores/`.
+
+## Standalone skill
+
+The skill can run without the development environment. In this mode uv reads the dependencies declared inside `score.py`.
 
 ```sh
 uv run --no-project --python 3.12 .agents/skills/pdf-to-score/scripts/score.py --help
-uv run --no-project --isolated --python 3.12 --with music21==10.5.0 --with verovio==6.3.0 --with pymupdf==1.28.2 --with mido==1.3.3 --with lxml==6.1.3 python -B -m unittest discover -s .agents/skills/pdf-to-score/scripts
 ```
 
-The tests create their own temporary examples. The `scores/` folder is ignored by Git.
+When changing a helper dependency, update both the inline declaration in `score.py` and the `dev` group in `pyproject.toml`. Run `uv lock`, repeat the development checks above and include `uv.lock` in the same commit.
