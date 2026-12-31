@@ -75,7 +75,7 @@ class TestReferenceScores(unittest.TestCase):
             midi = score.mido.MidiFile(target)
             tick = 0
             starts, stops = [], []
-            for msg in score.mido.merge_tracks(midi.tracks):
+            for msg in midi.tracks[1]:
                 tick += msg.time
                 if msg.type == "note_on" and msg.velocity:
                     starts.append((tick, msg.note))

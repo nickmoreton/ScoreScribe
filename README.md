@@ -10,6 +10,19 @@ Keep the original PDF in `scores/`. ScoreScribe creates or reuses a folder named
 
 Codex visually transcribes the PDF. The [skill](.agents/skills/pdf-to-score/SKILL.md) includes a Python helper for page rendering, MusicXML validation, layout checks and MIDI export. The helper alone does not recognize musical notation.
 
+## Using chords in Logic Pro
+
+When a score includes playable chord symbols, both MIDI exports include a
+**Chords** track. It plays quiet, sustained piano chords on its own channel.
+MusicXML keeps the original symbols without adding a staff.
+
+Import the MIDI into Logic Pro for Mac, show the global Chord Track and
+drag the **Chords** region onto it at the same starting position. Turn off
+Cycle for whole-song analysis. Mute the MIDI track afterwards if you only
+want the original performance. Check inversions and extensions against the
+score because Logic identifies chords from the notes.
+See [Apple’s chord analysis guide](https://support.apple.com/guide/logicpro/lgcp4993e80c/mac).
+
 ## Optional bass and drums
 
 The transcription contains only the music supplied in the PDF. To keep that

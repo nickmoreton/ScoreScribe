@@ -43,12 +43,12 @@ class TestTimeline(unittest.TestCase):
                 for s in v.spans
             ],
             [
-                (0, 1, Harmony("chord", "D", "minor", "D"), False),
-                (1, 2, Harmony("chord", "D", "minor", "D"), False),
-                (3, 2, Harmony("chord", "C", "major", "E"), False),
+                (0, 1, Harmony("chord", "D", "minor", "D", (50, 53, 57)), False),
+                (1, 2, Harmony("chord", "D", "minor", "D", (50, 53, 57)), False),
+                (3, 2, Harmony("chord", "C", "major", "E", (52, 55, 60)), False),
                 (5, 2, Harmony("none"), False),
-                (7, 1, Harmony("chord", "F", "major", "F"), False),
-                (8, 1, Harmony("chord", "F", "major", "F"), True),
+                (7, 1, Harmony("chord", "F", "major", "F", (53, 57, 60)), False),
+                (8, 1, Harmony("chord", "F", "major", "F", (53, 57, 60)), True),
             ],
         )
         self.assertEqual(build_timeline(source), timeline)
@@ -131,7 +131,7 @@ class TestTimeline(unittest.TestCase):
         timeline = build_timeline(score)
         a, b = timeline.visits
         self.assertEqual(a.spans[1].length, Fraction(11, 3))
-        self.assertEqual(a.spans[0].state.harmony, Harmony("chord", "F#", "minor", "A"))
+        self.assertEqual(a.spans[0].state.harmony, Harmony("chord", "F#", "minor", "A", (45, 49, 54)))
         self.assertEqual(
             [
                 (
@@ -172,7 +172,7 @@ class TestTimeline(unittest.TestCase):
         )
         self.assertEqual(
             timeline.visits[-1].spans[-1].state.harmony,
-            Harmony("chord", "E-", "major", "B-"),
+            Harmony("chord", "E-", "major", "B-", (46, 51, 55)),
         )
 
     def test_chords_from_other_parts_and_final_silence(self):

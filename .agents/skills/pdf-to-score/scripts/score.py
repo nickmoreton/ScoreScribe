@@ -355,9 +355,7 @@ def finish_midi(data, planned, expected):
                 abs(round(at * unit) - tick) <= 1,
                 f"MIDI {name} expected at quarter {at}, got {Fraction(tick, unit)}",
             )
-    output = io.BytesIO()
-    midi.save(file=output)
-    return output.getvalue()
+    return midi
 
 
 def reconnect_ties(previous, following):
@@ -480,10 +478,21 @@ def render_midi(played, expected):
 
 
 def export(score, target, expected):
-    from timeline import playback_route
+    from chord_midi import add_chord_track
+    from timeline import build_timeline, playback_route
 
-    route = playback_route(deepcopy(score.parts[0]))
-    data = render_midi(playback_copy(score, route), expected)
+    timeline = None
+    if score.recurse().getElementsByClass(m21.harmony.ChordSymbol):
+        timeline = build_timeline(score)
+        route = [visit.bar.index for visit in timeline.visits]
+    else:
+        route = playback_route(deepcopy(score.parts[0]))
+    midi = render_midi(playback_copy(score, route), expected)
+    if timeline:
+        add_chord_track(midi, timeline)
+    output = io.BytesIO()
+    midi.save(file=output)
+    data = output.getvalue()
     audit(data)
     with target.open("xb") as dest:
         dest.write(data)

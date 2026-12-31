@@ -54,7 +54,7 @@ class TestWorkflow(unittest.TestCase):
                     expected,
                 )
                 self.assertEqual(
-                    [t.name for t in mido.MidiFile(midi).tracks[1:]], expected
+                    [t.name for t in mido.MidiFile(midi).tracks[1:]], [*expected, "Chords"]
                 )
                 self.assertIn(str(xml), log)
                 self.assertIn(str(midi), log)
