@@ -10,6 +10,7 @@
 import argparse
 import io
 from collections import Counter, defaultdict
+from copy import deepcopy
 from fractions import Fraction
 from itertools import groupby
 from pathlib import Path
@@ -19,6 +20,8 @@ import music21 as m21
 import pymupdf
 import verovio
 from lxml import etree as et
+
+from section_markers import add_sections, printed_sections
 
 SCHEMAS = Path(__file__).resolve().parents[1] / "schemas"
 
@@ -299,9 +302,33 @@ def performance_times(played, expected):
     return attacks, releases
 
 
+def separate_channels(midi):
+    """Keep same-program staves and voices independent, including handoffs."""
+    # music21 shares channels by program. A new attack can precede another
+    # staff's release at the same tick when a player merges the tracks.
+    used = {m.channel for t in midi.tracks for m in t if hasattr(m, "channel")}
+    free = iter(sorted(set(range(16)) - used - {9}))
+    claimed = set()
+    for track in midi.tracks:
+        channels = {m.channel for m in track if m.type == "note_on" and m.velocity}
+        channels.discard(9)  # General MIDI percussion
+        remap = {}
+        for channel in sorted(channels & claimed):
+            spare = next(free, None)
+            require(
+                spare is not None, "No free MIDI channel for independent staff or voice"
+            )
+            remap[channel] = spare
+        claimed.update(channels)
+        for msg in track:
+            if hasattr(msg, "channel") and msg.channel in remap:
+                msg.channel = remap[msg.channel]
+
+
 def finish_midi(data, planned, expected):
     """Verify note timing before extending track ends over written silence."""
     midi = mido.MidiFile(file=io.BytesIO(data))
+    separate_channels(midi)
     unit = midi.ticks_per_beat
     end = round(expected * unit)
     attacks, releases = [], []
@@ -330,13 +357,112 @@ def finish_midi(data, planned, expected):
                 abs(round(at * unit) - tick) <= 1,
                 f"MIDI {name} expected at quarter {at}, got {Fraction(tick, unit)}",
             )
-    output = io.BytesIO()
-    midi.save(file=output)
-    return output.getvalue()
+    return midi
 
 
-def export(score, target, expected):
-    played = score.expandRepeats()
+def reconnect_ties(previous, following):
+    """Keep only sound ties that actually meet across a playback jump."""
+
+    def boundary(bar, outgoing):
+        result = {}
+        for event in bar.recurse().notes:
+            if not event.tie:
+                continue
+            at = event.getOffsetInHierarchy(bar)
+            if outgoing:
+                if at + event.quarterLength != bar.highestTime:
+                    continue
+            elif at != 0:
+                continue
+            site = event.activeSite
+            voice = str(site.id) if isinstance(site, m21.stream.Voice) else "1"
+            for note in event.notes if event.isChord else (event,):
+                if note.tie and note.tie.type != ("stop" if outgoing else "start"):
+                    result[voice, note.pitch.nameWithOctave] = note
+        return result
+
+    starts = boundary(previous, True)
+    stops = boundary(following, False)
+    for notes, other, remaining in ((starts, stops, "stop"), (stops, starts, "start")):
+        for key in notes.keys() - other.keys():
+            note = notes[key]
+            note.tie = m21.tie.Tie(remaining) if note.tie.type == "continue" else None
+
+
+def playback_copy(source, route):
+    played = deepcopy(source)
+    # The MIDI translator expands repeats internally. Consume navigation once.
+    for mark in list(
+        played.recurse().getElementsByClass(
+            (m21.repeat.RepeatMark, m21.spanner.RepeatBracket)
+        )
+    ):
+        mark.activeSite.remove(mark)
+    # Some scores print jumps only on the top staff. Apply its route to all parts.
+    for part in played.parts:
+        bars = list(part.getElementsByClass(m21.stream.Measure))
+        part.remove(bars)
+        previous = None
+        for visit, index in enumerate(route):
+            bar = deepcopy(bars[index])
+            if visit and index != route[visit - 1] + 1:
+                reconnect_ties(previous, bar)
+            previous = bar
+            part.append(bar)
+    return played
+
+
+def separate_voices(played):
+    """Keep simultaneous voices independent during tie resolution and playback."""
+    extras = []
+    for part in list(played.parts):
+        bars = list(part.getElementsByClass(m21.stream.Measure))
+        if not any(len(bar.voices) > 1 for bar in bars):
+            continue
+        # Keep the original primary staff with its tempo marks and dynamics.
+        # voicesToParts copies only a subset of measure-level directions.
+        voices = list(part.voicesToParts(separateById=True).parts)
+        extras.extend(row for row in voices[1:] if row.recurse().notes)
+        primary = next(bar.voices[0].id for bar in bars if bar.voices)
+        for bar in bars:
+            for voice in list(bar.voices):
+                if voice.id != primary:
+                    bar.remove(voice)
+    for row in extras:
+        played.insert(0, row)
+
+
+def resolve_ties(part):
+    """Join individual chord tones before music21 can tie whole chords."""
+    held = {}
+    for event in list(part.recurse().notes):
+        if not event.tie:
+            continue
+        container = event.activeSite
+        offset = event.offset
+        at = event.getOffsetInHierarchy(part)
+        length = event.quarterLength
+        container.remove(event)
+        for note in event.notes if event.isChord else (event,):
+            key = note.pitch.nameWithOctave
+            tie = note.tie
+            note.tie = None
+            if tie and tie.type in ("stop", "continue"):
+                require(key in held, f"Missing tie start for {key} at {at}")
+                start, end = held.pop(key)
+                require(end == at, f"Interrupted tie for {key} at {at}")
+                start.quarterLength += length
+            else:
+                start = note
+                start.quarterLength = length
+                container.insert(offset, start)
+            if tie and tie.type in ("start", "continue"):
+                held[key] = start, at + length
+    require(not held, f"Unfinished playback ties: {list(held)}")
+
+
+def render_midi(played, expected, sections=None):
+    """Render an owned playback copy. Musical labels are silent in MIDI."""
     for obj in list(played.recurse().getElementsByClass(m21.harmony.Harmony)):
         obj.activeSite.remove(obj)
     lengths = [p.highestTime for p in played.parts]
@@ -346,8 +472,31 @@ def export(score, target, expected):
     )
     realize_graces(played)
     planned = performance_times(played, expected)
+    separate_voices(played)
+    for part in played.parts:
+        resolve_ties(part)
     mf = m21.midi.translate.streamToMidiFile(played, addEndDelay=False)
-    data = finish_midi(mf.writestr(), planned, expected)
+    midi = finish_midi(mf.writestr(), planned, expected)
+    add_sections(midi, sections or printed_sections(played))
+    return midi
+
+
+def export(score, target, expected, sections=None):
+    from chord_midi import add_chord_track
+    from timeline import build_timeline, playback_route
+
+    timeline = None
+    if score.recurse().getElementsByClass(m21.harmony.ChordSymbol):
+        timeline = build_timeline(score)
+        route = [visit.bar.index for visit in timeline.visits]
+    else:
+        route = playback_route(deepcopy(score.parts[0]))
+    midi = render_midi(playback_copy(score, route), expected, sections)
+    if timeline:
+        add_chord_track(midi, timeline)
+    output = io.BytesIO()
+    midi.save(file=output)
+    data = output.getvalue()
     audit(data)
     with target.open("xb") as dest:
         dest.write(data)
@@ -368,7 +517,21 @@ def main():
     )
     xml.add_argument("--midi", type=Path)
     xml.add_argument(
+        "--section", action="append", nargs=2, metavar=("QUARTER", "NAME"),
+        help="Override printed sections with a performed quarter offset and name (repeatable)",
+    )
+    xml.add_argument(
         "--quarters", type=Fraction, help="Expected performed length including repeats"
+    )
+    xml.add_argument(
+        "--accompaniment",
+        choices=("bass", "drums", "both"),
+        help="Create a separate arrangement beside the verified XML (requires --quarters)",
+    )
+    xml.add_argument(
+        "--arrangement-format",
+        choices=("musicxml", "midi", "both"),
+        help="Arrangement output only (default: both). --midi still exports the transcription",
     )
     subs.add_parser("audit").add_argument("midi", type=Path)
     args = cli.parse_args()
@@ -377,11 +540,26 @@ def main():
     elif args.command == "audit":
         audit(args.midi.read_bytes())
     else:
+        if args.arrangement_format and not args.accompaniment:
+            cli.error("--arrangement-format needs --accompaniment")
+        if args.accompaniment and (not args.quarters or args.quarters <= 0):
+            cli.error("--accompaniment needs a positive --quarters count")
         score = check(args.xml, args.layout)
         if args.midi:
             if not args.quarters:
                 cli.error("--midi needs --quarters")
-            export(score, args.midi, args.quarters)
+            export(score, args.midi, args.quarters, args.section)
+        if args.accompaniment:
+            from accompaniment import deliver
+
+            deliver(
+                args.xml,
+                score,
+                args.accompaniment,
+                args.quarters,
+                args.arrangement_format or "both",
+                args.section,
+            )
 
 
 if __name__ == "__main__":

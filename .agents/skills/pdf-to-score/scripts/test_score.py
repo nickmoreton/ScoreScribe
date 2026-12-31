@@ -32,6 +32,41 @@ class TestScore(unittest.TestCase):
         self.path = Path(tmp.name) / "study.musicxml"
         self.path.write_text(EXAMPLE)
 
+    def test_section_names_follow_expanded_repeats(self):
+        xml = EXAMPLE.replace(
+            "<harmony>",
+            "<direction><direction-type><rehearsal>A</rehearsal></direction-type>"
+            "</direction><direction><direction-type><words>Verse</words>"
+            "</direction-type></direction><harmony>",
+        ).replace(
+            '<measure number="2">',
+            '<measure number="2"><direction><direction-type><rehearsal>Bridge</rehearsal>'
+            "</direction-type></direction>",
+        )
+        source = score.m21.converter.parseData(xml, format="musicxml")
+        target = self.path.with_suffix(".mid")
+        score.export(source, target, 16)
+        midi = score.mido.MidiFile(target)
+        at = 0
+        markers = []
+        for event in midi.tracks[0]:
+            at += event.time
+            if event.type == "marker":
+                markers.append((at / midi.ticks_per_beat, event.text))
+        self.assertEqual(markers, [(0, "Verse"), (4, "Bridge"), (8, "Verse"), (12, "Bridge")])
+        self.assertEqual(at, 16 * midi.ticks_per_beat)
+
+    def test_unlabelled_and_invalid_sections(self):
+        source = score.m21.converter.parseData(EXAMPLE, format="musicxml")
+        target = self.path.with_suffix(".mid")
+        for sections in [[(0, "Bar 4")], [(0, "A"), (0, "B")], [(16, "Coda")]]:
+            with self.assertRaises(ValueError):
+                score.export(source, target, 16, sections)
+            self.assertFalse(target.exists())
+        score.export(source, target, 16)
+        midi = score.mido.MidiFile(target)
+        self.assertEqual([e.text for e in midi.tracks[0] if e.type == "marker"], ["Start"])
+
     def add_second_voice(self, events, backup=16):
         xml = self.path.read_text()
         extra = f"<backup><duration>{backup}</duration></backup>{events}"
@@ -145,7 +180,7 @@ class TestScore(unittest.TestCase):
         self.assertEqual(score.audit(dest.read_bytes()), 16)
         midi = score.mido.MidiFile(dest)
         self.assertEqual(
-            [m.note for m in midi if m.type == "note_on" and m.velocity],
+            [m.note for m in midi.tracks[1] if m.type == "note_on" and m.velocity],
             [64, 67, 64, 67],
         )
 
@@ -180,7 +215,7 @@ class TestScore(unittest.TestCase):
         midi = score.mido.MidiFile(dest)
         tick = 0
         attacks, releases = [], []
-        for msg in score.mido.merge_tracks(midi.tracks):
+        for msg in midi.tracks[1]:
             tick += msg.time
             if msg.type == "note_on" and msg.velocity:
                 attacks.append(tick)
@@ -228,7 +263,7 @@ class TestScore(unittest.TestCase):
         active = {}
         tick = 0
         spans = []
-        for msg in score.mido.merge_tracks(mf.tracks):
+        for msg in mf.tracks[1]:
             tick += msg.time
             if msg.type == "note_on" and msg.velocity:
                 self.assertNotIn(msg.note, active)
@@ -247,6 +282,26 @@ class TestScore(unittest.TestCase):
             self.assertIn((61, base + 6.125, base + 6.25), spans)
             self.assertIn((67, base + 6.25, base + 8), spans)
         self.assertEqual(len(spans), 10)
+
+    def test_shared_channels_reserve_percussion_and_later_instruments(self):
+        midi = score.mido.MidiFile()
+        for channel in (0, 0, 9, 9, *range(1, 9)):
+            track = midi.add_track()
+            track.append(score.mido.Message("program_change", channel=channel))
+            track.append(score.mido.Message("note_on", channel=channel))
+            track.append(score.mido.Message("note_off", channel=channel, time=120))
+        score.separate_channels(midi)
+        self.assertEqual(
+            [{msg.channel for msg in track} for track in midi.tracks],
+            [{c} for c in (0, 10, 9, 9, *range(1, 9))],
+        )
+
+    def test_channel_exhaustion_does_not_reuse_percussion(self):
+        midi = score.mido.MidiFile()
+        for channel in (*range(9), *range(10, 16), 0):
+            midi.add_track().append(score.mido.Message("note_on", channel=channel))
+        with self.assertRaisesRegex(ValueError, "No free MIDI channel"):
+            score.separate_channels(midi)
 
     def audit_tracks(self, *tracks):
         midi = score.mido.MidiFile(ticks_per_beat=120)
