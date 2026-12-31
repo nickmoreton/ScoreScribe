@@ -109,3 +109,31 @@ Split sustained bass notes at barlines. Set `tie_out` on the first event,
 `tie_in` on the last and both on intermediate events. The same pitch must
 continue without interruption in written and performed order. This catches
 ties broken by a repeat or jump before either exporter runs.
+
+## Electric bass pattern
+
+Call [`generate_bass(timeline)`](../.agents/skills/pdf-to-score/scripts/bass.py)
+once. Pass `line.events` to `arrange(..., bass=line.events)` and report
+`line.diagnostics`, which includes the timeline's harmony warnings.
+
+Play the resolved slash or inversion bass, otherwise the root. Use the lowest
+matching pitch on a standard four-string bass, sounding E1–D♯2 (28–39).
+This keeps identical chords in the same octave on every pass within the
+model's wider E1–G4 range.
+
+| Meter | Attack spacing |
+| --- | --- |
+| 2/2, 4/4 | Half notes |
+| 2/4, 3/4 | Quarter notes |
+| 6/8, 9/8, 12/8 | Dotted quarters |
+
+Sustain each note until the next pulse, chord change, stop or barline.
+A pickup starts on its first available beat and retains the full bar's
+pulse positions. A chord change or resume between pulses starts a new note
+immediately. Tempo changes alone do not reattack the note.
+
+Write rests for N.C., breaks, trailing silence and unresolved harmony.
+Report and rest entire bars with unsupported or changing internal meters
+or no playback visits. When repeat visits require different bass pitches
+or disagree about silence, report and rest only the conflicting interval.
+This keeps one written part playable on every pass.
