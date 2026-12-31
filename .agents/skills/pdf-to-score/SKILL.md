@@ -47,7 +47,7 @@ For MusicXML alone omit both MIDI options. For MIDI alone keep the new MusicXML 
 
 - Compare the rendered notation with each source page, especially system starts, accidentals and verse changes. Render temporary previews with Verovio using encoded breaks. Layout counts alone cannot detect wrong pitches or collisions. Do not open a notation app or automate printing.
 - Check MIDI tracks, instruments, tempo and meter changes, pickups, performed order, sustained notes, endings and duration against the route. For alternate voices, complex jumps, fades, or poor automatic track separation, build an explicit performance with mido from the same new transcription. Play only the intended voice on each pass. Keep independent parts on named tracks and check for same-channel note conflicts. Run `uv run --no-project --python 3.12 "$tool" audit "$work/Title.mid"` after edits. Check any gap after the last note against printed rests. The audit reports timing and rejects unmatched releases, hanging notes and overlapping attacks on the same channel and pitch across all tracks. A release may precede a new attack at the same tick. Check musical accuracy separately.
-- Deliver both formats for an unrestricted invocation of this skill. Honor requests for just one format or a different destination. Copy only final requested files to `scores/` with a descriptive, unused stem such as `Title - From PDF`. Preserve existing work. Link the outputs, report validation, written and played lengths, assumptions, uncertain readings and what remains to confirm in Dorico.
+- Deliver both formats for an unrestricted invocation of this skill. Honor requests for just one format or a different destination. By default, keep the source PDF in `scores/` and create or reuse a subfolder named after the PDF filename with only its final extension removed. For `scores/Title.pdf`, copy all requested final outputs into `scores/Title/`. Keep temporary files in the work directory. Use a matching stem such as `Title - From PDF` for each MusicXML and MIDI pair. If either name is taken, append ` (2)`, ` (3)` and so on to the stem until both names are free. Leave existing files in place. Link the outputs, report validation, written and played lengths, assumptions, uncertain readings and what remains to confirm in Dorico.
 
 ## Optional bass and drums
 
@@ -97,7 +97,7 @@ uv run --no-project --python 3.12 "$tool" check "$work/Title.musicxml" \
    part and flag discrepancies. Channel 10 must be free for generated drums.
    Verify each kit sound individually because a MusicXML reader may load
    only the first instrument declaration.
-6. Deliver the requested transcription and separate arrangement. Use
+6. Deliver the transcription and separate arrangement in the same score folder. Use
    `Title - With Bass`, `Title - With Drums` or `Title - With Bass and Drums`
    according to the parts actually added. If either destination filename
    exists, append ` (2)`, ` (3)` and so on to the shared stem until both
