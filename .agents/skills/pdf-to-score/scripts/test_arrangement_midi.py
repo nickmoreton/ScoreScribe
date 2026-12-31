@@ -85,6 +85,27 @@ class TestArrangementMidi(unittest.TestCase):
                 [(4 * i, 47 + bar) for i, bar in enumerate(route)],
             )
 
+    def test_no_symbols_omit_chord_track(self):
+        source, _ = study(1)
+        path = self.folder / "plain.mid"
+        score.export(source, path, 4)
+        for midi in (mido.MidiFile(path), self.render(source, "drums")):
+            self.assertNotIn("Chords", [t.name for t in midi.tracks])
+
+    def test_chord_break_resume_and_extension(self):
+        source, bars = study(2)
+        bars[0].insert(1, m21.harmony.ChordSymbol("C9"))
+        bars[0].insert(2, m21.expressions.TextExpression("Break"))
+        bars[1].insert(1, m21.expressions.TextExpression("Resume"))
+        midi = self.render(source, "drums")
+        chords = midi.tracks[-1]
+        self.assertEqual(chords.name, "Chords")
+        for kind, times in (("note_on", (1, 5)), ("note_off", (2, 8))):
+            self.assertEqual(
+                notes(midi, chords, kind),
+                [(t, p) for t in times for p in (48, 52, 55, 58, 62)],
+            )
+
     def test_repeat_return_without_the_written_tie_start(self):
         source, bars = study(3)
         bars[0].notes[0].tie = m21.tie.Tie("start")
@@ -137,7 +158,13 @@ class TestArrangementMidi(unittest.TestCase):
                     [(0, 69), (1, 65), (3, 67), (5, 71), (7, 69)],
                 )
                 tracks = {t.name: t for t in file.tracks[2:]}
-                self.assertEqual(len(tracks), 2 if selection == "both" else 1)
+                self.assertEqual(len(tracks), 3 if selection == "both" else 2)
+                chords = tracks["Chords"]
+                self.assertEqual(notes(file, chords), notes(original, original.tracks[-1]))
+                self.assertEqual(
+                    {m.channel for m in chords if not m.is_meta},
+                    {1 if selection == "drums" else 2},
+                )
                 if selection != "drums":
                     bass = tracks["Generated Bass"]
                     self.assertEqual({m.channel for m in bass if not m.is_meta}, {1})
@@ -187,7 +214,7 @@ class TestArrangementMidi(unittest.TestCase):
         melody[0].tie = m21.tie.Tie("start")
         melody[1].tie = m21.tie.Tie("stop")
         file = self.render(source, "bass", tied=True)
-        for track, pitch in zip(file.tracks[1:], (69, 38), strict=True):
+        for track, pitch in zip(file.tracks[1:-1], (69, 38), strict=True):
             self.assertEqual(notes(file, track)[0], (0, pitch))
             self.assertEqual(notes(file, track, "note_off")[0], (3, pitch))
         self.assertEqual(melody[0].tie.type, "start")
@@ -268,7 +295,7 @@ class TestArrangementMidi(unittest.TestCase):
                 export_arrangement_midi(source, target.with_suffix(".mid"), plan)
                 file = mido.MidiFile(target.with_suffix(".mid"))
                 parts = score.check(target, None).toSoundingPitch().parts
-                for part, track in zip(parts, file.tracks[1:], strict=True):
+                for part, track in zip(parts, file.tracks[1:-1], strict=True):
                     starts, stops = [], []
                     for event in part.expandRepeats().flatten().notes:
                         if isinstance(event, m21.harmony.Harmony):

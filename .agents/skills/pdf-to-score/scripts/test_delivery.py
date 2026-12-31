@@ -79,7 +79,14 @@ class TestDelivery(unittest.TestCase):
 
         midi = mido.MidiFile(xml.with_suffix(".mid"))
         unit = midi.ticks_per_beat
-        self.assertEqual([track.name for track in midi.tracks[1:]], names)
+        self.assertEqual([track.name for track in midi.tracks[1:]], [*names, "Chords"])
+        # Hand-count the MIDI-only chord changes, including C/E and N.C.
+        if length == 9:
+            blocks = [(0, 3, (50, 53, 57)), (3, 5, (52, 55, 60)), (7, 8, (53, 57, 60))]
+        else:
+            g = (55, 59, 62)
+            blocks = [(0, 4, g), (4, 8, (50, 54, 57, 60)), (8, 12, g), (12, 14, g)]
+        played = dict(played, Chords=[(a, b, p) for a, b, pitches in blocks for p in pitches])
         for track in midi.tracks:
             tick = 0
             edges = []

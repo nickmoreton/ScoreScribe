@@ -9,6 +9,7 @@ import mido
 import music21 as m21
 import score
 from arrangement import Arrangement, Hit, Instrument
+from chord_midi import add_chord_track
 from timeline import build_timeline
 
 # MIDI channels, programs and percussion notes are zero-based here.
@@ -21,8 +22,7 @@ def _source_midi(source, timeline):
     if build_timeline(source) != timeline:
         raise ValueError("Source and arrangement timelines differ")
     played = score.playback_copy(source, [v.bar.index for v in timeline.visits])
-    data = score.render_midi(played, timeline.length)
-    return mido.MidiFile(file=BytesIO(data))
+    return score.render_midi(played, timeline.length)
 
 
 def _absolute(track):
@@ -165,6 +165,7 @@ def export_arrangement_midi(
         midi.tracks.append(
             _generated_track(part, timeline, channel, midi.ticks_per_beat)
         )
+    add_chord_track(midi, timeline)
     with TemporaryDirectory() as folder:
         path = Path(folder) / "arrangement.mid"
         midi.save(path)

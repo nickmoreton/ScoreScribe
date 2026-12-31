@@ -14,6 +14,8 @@ class Harmony:
     root: str | None = None
     quality: str | None = None
     bass: str | None = None
+    # The bass generator supports fewer qualities than music21 can voice.
+    pitches: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -101,6 +103,9 @@ def _harmony(symbol):
         root.name,
         symbol.chordKind,
         bass.name,
+        tuple(sorted({p.midi for p in symbol.pitches}))
+        if all(p.ps == p.midi for p in symbol.pitches)
+        else (),
     )
 
 

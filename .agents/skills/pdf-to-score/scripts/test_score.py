@@ -145,7 +145,7 @@ class TestScore(unittest.TestCase):
         self.assertEqual(score.audit(dest.read_bytes()), 16)
         midi = score.mido.MidiFile(dest)
         self.assertEqual(
-            [m.note for m in midi if m.type == "note_on" and m.velocity],
+            [m.note for m in midi.tracks[1] if m.type == "note_on" and m.velocity],
             [64, 67, 64, 67],
         )
 
@@ -180,7 +180,7 @@ class TestScore(unittest.TestCase):
         midi = score.mido.MidiFile(dest)
         tick = 0
         attacks, releases = [], []
-        for msg in score.mido.merge_tracks(midi.tracks):
+        for msg in midi.tracks[1]:
             tick += msg.time
             if msg.type == "note_on" and msg.velocity:
                 attacks.append(tick)
@@ -228,7 +228,7 @@ class TestScore(unittest.TestCase):
         active = {}
         tick = 0
         spans = []
-        for msg in score.mido.merge_tracks(mf.tracks):
+        for msg in mf.tracks[1]:
             tick += msg.time
             if msg.type == "note_on" and msg.velocity:
                 self.assertNotIn(msg.note, active)

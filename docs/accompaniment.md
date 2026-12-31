@@ -245,8 +245,13 @@ instrument references in the XML and confirm kit mapping in Dorico.
 Pass the verified music21 source score, a fresh target path and the same
 `Arrangement` used for MusicXML to
 [`export_arrangement_midi(source, target, plan)`](../.agents/skills/pdf-to-score/scripts/arrangement_midi.py).
-The type-1 file keeps the conductor and source tracks and appends only the
-requested accompaniment tracks. Playback follows the first part's route
+The type-1 file keeps the conductor and source tracks and appends the
+requested accompaniment tracks. Both MIDI exports then add a Chords track
+on a free melodic channel when playable symbols are present. Each symbol
+starts a block of simultaneous notes held until the next symbol, a break
+or the final silence. N.C. and conflicting symbols release the previous
+chord. The track uses music21’s pitches, including extensions beyond the
+bass generator’s supported qualities. It adds no MusicXML staff. Playback follows the first part's route
 across all staves, including jumps printed only above the melody. Tempo
 and meter return to the written context at repeat destinations.
 
