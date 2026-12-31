@@ -137,3 +137,30 @@ Report and rest entire bars with unsupported or changing internal meters
 or no playback visits. When repeat visits require different bass pitches
 or disagree about silence, report and rest only the conflicting interval.
 This keeps one written part playable on every pass.
+
+## Drum groove
+
+Call [`generate_drums(timeline)`](../.agents/skills/pdf-to-score/scripts/drums.py)
+once and pass `line.events` to `arrange(..., drums=line.events)`. Report
+`line.diagnostics`. The kit follows the same pulse with or without bass.
+Offbeat chord changes do not move the drum pattern.
+
+Play closed hi-hat on every subdivision, with kick and snare accents on
+the beats below. In compound meters, count each dotted quarter as one beat.
+
+| Meter | Hi-hat spacing | Kick beats | Snare beats |
+| --- | --- | --- | --- |
+| 2/2 | Quarter | 1 | 2 |
+| 2/4, 6/8 | Eighth | 1 | 2 |
+| 3/4, 9/8 | Eighth | 1 | 2, 3 |
+| 4/4, 12/8 | Eighth | 1, 3 | 2, 4 |
+
+Pickups use the end of the pattern. Add a snare on the hi-hat-only
+subdivision immediately before a rehearsal mark. At a barline, use this
+fill only when every visit leads to a marked section.
+
+Keep playing through N.C. and missing harmony. Cut hits at a break or final
+rest and resume on the next available subdivision. If visits disagree about
+a stop, rest that interval on every pass and report its written bar and
+quarter offset. Report and rest bars with unsupported meters, mid-bar
+meter changes or no playback visits.
