@@ -32,6 +32,41 @@ class TestScore(unittest.TestCase):
         self.path = Path(tmp.name) / "study.musicxml"
         self.path.write_text(EXAMPLE)
 
+    def test_section_names_follow_expanded_repeats(self):
+        xml = EXAMPLE.replace(
+            "<harmony>",
+            "<direction><direction-type><rehearsal>A</rehearsal></direction-type>"
+            "</direction><direction><direction-type><words>Verse</words>"
+            "</direction-type></direction><harmony>",
+        ).replace(
+            '<measure number="2">',
+            '<measure number="2"><direction><direction-type><rehearsal>Bridge</rehearsal>'
+            "</direction-type></direction>",
+        )
+        source = score.m21.converter.parseData(xml, format="musicxml")
+        target = self.path.with_suffix(".mid")
+        score.export(source, target, 16)
+        midi = score.mido.MidiFile(target)
+        at = 0
+        markers = []
+        for event in midi.tracks[0]:
+            at += event.time
+            if event.type == "marker":
+                markers.append((at / midi.ticks_per_beat, event.text))
+        self.assertEqual(markers, [(0, "Verse"), (4, "Bridge"), (8, "Verse"), (12, "Bridge")])
+        self.assertEqual(at, 16 * midi.ticks_per_beat)
+
+    def test_unlabelled_and_invalid_sections(self):
+        source = score.m21.converter.parseData(EXAMPLE, format="musicxml")
+        target = self.path.with_suffix(".mid")
+        for sections in [[(0, "Bar 4")], [(0, "A"), (0, "B")], [(16, "Coda")]]:
+            with self.assertRaises(ValueError):
+                score.export(source, target, 16, sections)
+            self.assertFalse(target.exists())
+        score.export(source, target, 16)
+        midi = score.mido.MidiFile(target)
+        self.assertEqual([e.text for e in midi.tracks[0] if e.type == "marker"], ["Start"])
+
     def add_second_voice(self, events, backup=16):
         xml = self.path.read_text()
         extra = f"<backup><duration>{backup}</duration></backup>{events}"

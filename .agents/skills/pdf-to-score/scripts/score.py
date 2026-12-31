@@ -20,6 +20,8 @@ import pymupdf
 import verovio
 from lxml import etree as et
 
+from section_markers import add_sections, printed_sections
+
 SCHEMAS = Path(__file__).resolve().parents[1] / "schemas"
 
 
@@ -299,7 +301,7 @@ def performance_times(played, expected):
     return attacks, releases
 
 
-def finish_midi(data, planned, expected):
+def finish_midi(data, planned, expected, sections):
     """Verify note timing before extending track ends over written silence."""
     midi = mido.MidiFile(file=io.BytesIO(data))
     unit = midi.ticks_per_beat
@@ -330,12 +332,13 @@ def finish_midi(data, planned, expected):
                 abs(round(at * unit) - tick) <= 1,
                 f"MIDI {name} expected at quarter {at}, got {Fraction(tick, unit)}",
             )
+    add_sections(midi, sections)
     output = io.BytesIO()
     midi.save(file=output)
     return output.getvalue()
 
 
-def export(score, target, expected):
+def export(score, target, expected, sections=None):
     played = score.expandRepeats()
     for obj in list(played.recurse().getElementsByClass(m21.harmony.Harmony)):
         obj.activeSite.remove(obj)
@@ -347,7 +350,7 @@ def export(score, target, expected):
     realize_graces(played)
     planned = performance_times(played, expected)
     mf = m21.midi.translate.streamToMidiFile(played, addEndDelay=False)
-    data = finish_midi(mf.writestr(), planned, expected)
+    data = finish_midi(mf.writestr(), planned, expected, sections or printed_sections(played))
     audit(data)
     with target.open("xb") as dest:
         dest.write(data)
@@ -368,6 +371,10 @@ def main():
     )
     xml.add_argument("--midi", type=Path)
     xml.add_argument(
+        "--section", action="append", nargs=2, metavar=("QUARTER", "NAME"),
+        help="Override printed sections with a performed quarter offset and name (repeatable)",
+    )
+    xml.add_argument(
         "--quarters", type=Fraction, help="Expected performed length including repeats"
     )
     subs.add_parser("audit").add_argument("midi", type=Path)
@@ -381,7 +388,7 @@ def main():
         if args.midi:
             if not args.quarters:
                 cli.error("--midi needs --quarters")
-            export(score, args.midi, args.quarters)
+            export(score, args.midi, args.quarters, args.section)
 
 
 if __name__ == "__main__":
