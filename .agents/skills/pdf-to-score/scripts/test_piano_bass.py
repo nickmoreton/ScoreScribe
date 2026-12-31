@@ -87,6 +87,21 @@ class TestPianoBass(unittest.TestCase):
         self.assertIn("bar 1", line.diagnostics[0])
         self.assertIn("anchor", line.diagnostics[0])
 
+    def test_low_pickup_does_not_suppress_the_next_downbeat(self):
+        def figure(root):
+            return bar(m21.note.Note(root, quarterLength=2), 50, 38)
+
+        line = generate(figure(45), figure(45), figure(43))
+        self.assertEqual(
+            [(e.bar, e.onset, e.duration, e.pitch) for e in line.events],
+            [
+                (i, offset, length, pitch)
+                for i, root in enumerate((45, 45, 43))
+                for offset, length, pitch in [(0, 2, root), (2, 1, 50), (3, 1, 38)]
+            ],
+        )
+        self.assertFalse(line.diagnostics)
+
     def test_close_arpeggio_across_bars(self):
         line = generate(bar(48, 52, 55, 52), bar(48, 52, 55, 52))
         self.assertEqual(pitches(line), [36, None, 36, None])

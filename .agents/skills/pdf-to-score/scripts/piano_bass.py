@@ -88,6 +88,10 @@ def _anchors(notes, bars, warnings):
                 continue
             first, second = pair[:size], pair[size:]
 
+            # A low pickup can resemble an anchor. Never discard the next
+            # bar's downbeat as an upper tone of the preceding figure.
+            if any(cell[0].event.bar != cell[-1].event.bar for cell in (first, second)):
+                continue
             if not (_broken_chord(first) and _broken_chord(second)):
                 continue
             if first[-1].event.pitch - second[0].event.pitch < 3:
