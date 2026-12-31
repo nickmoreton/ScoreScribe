@@ -374,6 +374,16 @@ def main():
     xml.add_argument(
         "--quarters", type=Fraction, help="Expected performed length including repeats"
     )
+    xml.add_argument(
+        "--accompaniment",
+        choices=("bass", "drums", "both"),
+        help="Create a separate arrangement beside the verified XML (requires --quarters)",
+    )
+    xml.add_argument(
+        "--arrangement-format",
+        choices=("musicxml", "midi", "both"),
+        help="Arrangement output only (default: both). --midi still exports the transcription",
+    )
     subs.add_parser("audit").add_argument("midi", type=Path)
     args = cli.parse_args()
     if args.command == "pages":
@@ -381,11 +391,25 @@ def main():
     elif args.command == "audit":
         audit(args.midi.read_bytes())
     else:
+        if args.arrangement_format and not args.accompaniment:
+            cli.error("--arrangement-format needs --accompaniment")
+        if args.accompaniment and (not args.quarters or args.quarters <= 0):
+            cli.error("--accompaniment needs a positive --quarters count")
         score = check(args.xml, args.layout)
         if args.midi:
             if not args.quarters:
                 cli.error("--midi needs --quarters")
             export(score, args.midi, args.quarters)
+        if args.accompaniment:
+            from accompaniment import deliver
+
+            deliver(
+                args.xml,
+                score,
+                args.accompaniment,
+                args.quarters,
+                args.arrangement_format or "both",
+            )
 
 
 if __name__ == "__main__":
