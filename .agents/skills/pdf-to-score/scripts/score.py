@@ -300,23 +300,33 @@ def performance_times(played, expected):
     return attacks, releases
 
 
-def finish_midi(data, planned, expected, extra_voices=0):
+def separate_channels(midi):
+    """Keep same-program staves and voices independent, including handoffs."""
+    # music21 shares channels by program. A new attack can precede another
+    # staff's release at the same tick when a player merges the tracks.
+    used = {m.channel for t in midi.tracks for m in t if hasattr(m, "channel")}
+    free = iter(sorted(set(range(16)) - used - {9}))
+    claimed = set()
+    for track in midi.tracks:
+        channels = {m.channel for m in track if m.type == "note_on" and m.velocity}
+        channels.discard(9)  # General MIDI percussion
+        remap = {}
+        for channel in sorted(channels & claimed):
+            spare = next(free, None)
+            require(
+                spare is not None, "No free MIDI channel for independent staff or voice"
+            )
+            remap[channel] = spare
+        claimed.update(channels)
+        for msg in track:
+            if hasattr(msg, "channel") and msg.channel in remap:
+                msg.channel = remap[msg.channel]
+
+
+def finish_midi(data, planned, expected):
     """Verify note timing before extending track ends over written silence."""
     midi = mido.MidiFile(file=io.BytesIO(data))
-    # music21 assigns one channel per program. Independent voices can
-    # sustain the same pitch concurrently, so isolate their entire tracks.
-    used = {msg.channel for track in midi.tracks for msg in track if not msg.is_meta}
-    free = iter(sorted(set(range(16)) - used - {9}))
-    for track in midi.tracks[len(midi.tracks) - extra_voices :]:
-        channels = {msg.channel for msg in track if not msg.is_meta}
-        if channels == {9}:
-            continue
-        require(len(channels) == 1, "Expected one instrument channel per extra voice")
-        channel = next(free, None)
-        require(channel is not None, "No free MIDI channel for independent voice")
-        for msg in track:
-            if not msg.is_meta:
-                msg.channel = channel
+    separate_channels(midi)
     unit = midi.ticks_per_beat
     end = round(expected * unit)
     attacks, releases = [], []
@@ -420,7 +430,6 @@ def separate_voices(played):
                     bar.remove(voice)
     for row in extras:
         played.insert(0, row)
-    return len(extras)
 
 
 def resolve_ties(part):
@@ -463,11 +472,11 @@ def render_midi(played, expected):
     )
     realize_graces(played)
     planned = performance_times(played, expected)
-    extra_voices = separate_voices(played)
+    separate_voices(played)
     for part in played.parts:
         resolve_ties(part)
     mf = m21.midi.translate.streamToMidiFile(played, addEndDelay=False)
-    return finish_midi(mf.writestr(), planned, expected, extra_voices)
+    return finish_midi(mf.writestr(), planned, expected)
 
 
 def export(score, target, expected):

@@ -250,6 +250,10 @@ requested accompaniment tracks. Playback follows the first part's route
 across all staves, including jumps printed only above the melody. Tempo
 and meter return to the written context at repeat destinations.
 
+- Both MIDI exports give independent pitched staves and voices separate
+  channels, even when they use the same instrument. This preserves a note
+  passed between piano hands at the same tick. Channel 10 stays reserved
+  for percussion. Export reports an error if melodic channels run out.
 - **Generated Bass** uses fingered electric bass (GM program 34, MIDI value
   33) at sounding pitch. If the source renderer claimed the planned channel,
   the exporter takes the first free melodic channel.
