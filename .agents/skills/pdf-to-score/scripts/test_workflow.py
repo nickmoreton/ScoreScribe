@@ -31,6 +31,25 @@ class TestWorkflow(unittest.TestCase):
             score.main()
         return output.getvalue()
 
+    def test_pickup_sections_match_in_both_exports(self):
+        self.check(
+            "--midi", str(self.xml.with_suffix(".mid")), "--quarters", "9",
+            "--accompaniment", "both", "--section", "0", "Pickup",
+            "--section", "1", "Verse", "--section", "11/2", "Final Chorus",
+        )
+        files = list(self.folder.glob("*.mid"))
+        self.assertEqual(len(files), 2)
+        for path in files:
+            midi = mido.MidiFile(path)
+            at = 0
+            markers = []
+            for event in midi.tracks[0]:
+                at += event.time
+                if event.type == "marker":
+                    markers.append((at / midi.ticks_per_beat, event.text))
+            self.assertEqual(markers, [(0, "Pickup"), (1, "Verse"), (5.5, "Final Chorus")])
+            self.assertEqual(at, 9 * midi.ticks_per_beat)
+
     def test_default_and_all_selections(self):
         original = self.xml.with_suffix(".mid")
         self.check("--midi", str(original), "--quarters", "9")

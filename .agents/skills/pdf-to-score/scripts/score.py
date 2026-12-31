@@ -558,6 +558,7 @@ def main():
                 args.accompaniment,
                 args.quarters,
                 args.arrangement_format or "both",
+                args.section,
             )
 
 
