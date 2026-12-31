@@ -6,6 +6,8 @@ Open this folder in Codex, put sheet music in `scores/`, and ask Codex to run th
 
 > Use $pdf-to-score to convert scores/Title.pdf to MusicXML and MIDI.
 
+Keep the original PDF in `scores/`. ScoreScribe creates or reuses a folder named after the PDF without its extension. For example, `scores/Title.pdf` produces `scores/Title/Title - From PDF.musicxml` and `scores/Title/Title - From PDF.mid`. Repeat conversions preserve earlier files.
+
 Codex visually transcribes the PDF. The [skill](.agents/skills/pdf-to-score/SKILL.md) includes a Python helper for page rendering, MusicXML validation, layout checks and MIDI export. The helper alone does not recognize musical notation.
 
 ## Optional bass and drums
@@ -17,7 +19,7 @@ transcription and get a separate arrangement, try one of these requests.
 
 > Use $pdf-to-score to convert scores/Title.pdf and add drums only.
 
-| Request | Files in `scores/` (each stem gets `.musicxml` and `.mid`) |
+| Request | Files in `scores/Title/` (each stem gets `.musicxml` and `.mid`) |
 | --- | --- |
 | Transcribe | `Title - From PDF` |
 | Add bass | Original pair plus `Title - With Bass` |

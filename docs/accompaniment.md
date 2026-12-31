@@ -19,7 +19,7 @@ instruments, ask which ones to add.
 
 Keep the original `Study - From PDF` files intact. Each arrangement includes
 all source parts and labels additions as “Generated Bass” or “Generated Drums”
-in both the score and MIDI tracks. Use `scores/` and matching `.musicxml` and
+in both the score and MIDI tracks. Use `scores/Study/` and matching `.musicxml` and
 `.mid` files unless the user requests a different destination or one format.
 If either filename exists, append ` (2)`, ` (3)` and so on to the shared stem
 until both names are free. Never overwrite a file.
@@ -38,7 +38,7 @@ for a score independently counted at 52 performed quarters.
 
 ```sh
 uv run --locked python .agents/skills/pdf-to-score/scripts/score.py check \
-  "scores/Study - From PDF.musicxml" --quarters 52 --accompaniment both
+  "scores/Study/Study - From PDF.musicxml" --quarters 52 --accompaniment both
 ```
 
 The helper writes the arrangement beside the input. Use
