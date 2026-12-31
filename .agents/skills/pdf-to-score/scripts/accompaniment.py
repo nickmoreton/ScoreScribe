@@ -79,7 +79,7 @@ def _targets(source, parts):
             return paths
 
 
-def deliver(source, verified, selection, quarters, output_format):
+def deliver(source, verified, selection, quarters, output_format, sections=None):
     sources, existing, piano = _inventory(score.validate_xml(source))
     requested = {"bass", "drums"} if selection == "both" else {selection}
     for name in sorted(existing & requested):
@@ -114,7 +114,7 @@ def deliver(source, verified, selection, quarters, output_format):
             if fmt == "musicxml":
                 export_arrangement(source, path, plan)
             else:
-                export_arrangement_midi(verified, path, plan)
+                export_arrangement_midi(verified, path, plan, sections)
             staged[target] = path
         for target, path in staged.items():
             with target.open("xb") as out:

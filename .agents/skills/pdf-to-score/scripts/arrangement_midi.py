@@ -18,11 +18,11 @@ DRUM_CHANNEL = 9
 KIT = {Hit.KICK: 36, Hit.SNARE: 38, Hit.HI_HAT: 42}
 
 
-def _source_midi(source, timeline):
+def _source_midi(source, timeline, sections):
     if build_timeline(source) != timeline:
         raise ValueError("Source and arrangement timelines differ")
     played = score.playback_copy(source, [v.bar.index for v in timeline.visits])
-    return score.render_midi(played, timeline.length)
+    return score.render_midi(played, timeline.length, sections)
 
 
 def _absolute(track):
@@ -152,11 +152,11 @@ def _verify(data, planned, length):
 
 
 def export_arrangement_midi(
-    source: m21.stream.Score, target: Path, arrangement: Arrangement
+    source: m21.stream.Score, target: Path, arrangement: Arrangement, sections=None
 ):
     """Write a new type-1 MIDI file only after checking the serialized performance."""
     timeline = arrangement.timeline
-    midi = _source_midi(source, timeline)
+    midi = _source_midi(source, timeline, sections)
     _conductor(midi, timeline)
     used = {m.channel for track in midi.tracks for m in track if hasattr(m, "channel")}
     for part in arrangement.parts:
