@@ -335,8 +335,8 @@ def finish_midi(data, planned, expected):
     return output.getvalue()
 
 
-def export(score, target, expected):
-    played = score.expandRepeats()
+def render_midi(played, expected):
+    """Render an owned playback copy. Musical labels are silent in MIDI."""
     for obj in list(played.recurse().getElementsByClass(m21.harmony.Harmony)):
         obj.activeSite.remove(obj)
     lengths = [p.highestTime for p in played.parts]
@@ -347,7 +347,11 @@ def export(score, target, expected):
     realize_graces(played)
     planned = performance_times(played, expected)
     mf = m21.midi.translate.streamToMidiFile(played, addEndDelay=False)
-    data = finish_midi(mf.writestr(), planned, expected)
+    return finish_midi(mf.writestr(), planned, expected)
+
+
+def export(score, target, expected):
+    data = render_midi(score.expandRepeats(), expected)
     audit(data)
     with target.open("xb") as dest:
         dest.write(data)
