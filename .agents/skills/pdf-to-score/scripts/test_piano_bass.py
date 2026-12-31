@@ -87,6 +87,21 @@ class TestPianoBass(unittest.TestCase):
         self.assertIn("bar 1", line.diagnostics[0])
         self.assertIn("anchor", line.diagnostics[0])
 
+    def test_low_pickup_does_not_suppress_the_next_downbeat(self):
+        def figure(root):
+            return bar(m21.note.Note(root, quarterLength=2), 50, 38)
+
+        line = generate(figure(45), figure(45), figure(43))
+        self.assertEqual(
+            [(e.bar, e.onset, e.duration, e.pitch) for e in line.events],
+            [
+                (i, offset, length, pitch)
+                for i, root in enumerate((45, 45, 43))
+                for offset, length, pitch in [(0, 2, root), (2, 1, 50), (3, 1, 38)]
+            ],
+        )
+        self.assertFalse(line.diagnostics)
+
     def test_close_arpeggio_across_bars(self):
         line = generate(bar(48, 52, 55, 52), bar(48, 52, 55, 52))
         self.assertEqual(pitches(line), [36, None, 36, None])
@@ -160,6 +175,36 @@ class TestPianoBass(unittest.TestCase):
             [(36, 2), (None, 1), (36, 1)],
         )
 
+    def test_piano_handoff_in_both_midi_exports(self):
+        # The upper staff takes over the lower staff's pitch at the same tick.
+        right = note(None, 2, staff=1) + note("E", 2, staff=1, octave=3)
+        left = note("E", 2) + note(None, 2)
+        xml = f"""{PIANO_HEADER}<measure number="1">{ATTRIBUTES}
+{right}<backup><duration>4</duration></backup>{left}
+</measure></part></score-partwise>"""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "Study.musicxml"
+            path.write_text(xml)
+            verified = score.check(path, None)
+            score.export(verified, path.with_suffix(".mid"), 4)
+            accompaniment.deliver(path, verified, "both", 4, "midi")
+            for name in ("Study.mid", "Study - With Bass and Drums.mid"):
+                midi = mido.MidiFile(path.with_name(name))
+                channels = []
+                for track in midi.tracks[1:]:
+                    channels.append({m.channel for m in track if hasattr(m, "channel")})
+                self.assertTrue(all(len(c) == 1 for c in channels))
+                self.assertEqual(len(set.union(*channels)), len(channels))
+                self.assertNotIn(9, channels[0] | channels[1])
+                for track, start in zip(midi.tracks[1:3], (2, 0), strict=True):
+                    tick = 0
+                    edges = []
+                    for msg in track:
+                        tick += msg.time
+                        if msg.type in ("note_on", "note_off"):
+                            edges.append((tick / midi.ticks_per_beat, msg.note))
+                    self.assertEqual(edges, [(start, 52), (start + 2, 52)])
+
     def test_piano_delivery(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "Study.musicxml"
@@ -219,9 +264,11 @@ class TestPianoBass(unittest.TestCase):
             self.assertIn("bass", accompaniment._inventory(et.parse(xml))[1])
 
 
-def note(step, length=1, tie="", staff=2):
+def note(step, length=1, tie="", staff=2, octave=None):
+    if octave is None:
+        octave = 5 if staff == 1 else 3
     pitch = (
-        f"<pitch><step>{step}</step><octave>{5 if staff == 1 else 3}</octave></pitch>"
+        f"<pitch><step>{step}</step><octave>{octave}</octave></pitch>"
         if step
         else "<rest/>"
     )
@@ -239,12 +286,14 @@ def hands(length, left):
     )
 
 
-PIANO = f"""<score-partwise version="4.0">
+PIANO_HEADER = """<score-partwise version="4.0">
 <part-list><score-part id="P1"><part-name>Piano</part-name></score-part></part-list>
-<part id="P1"><measure number="0" implicit="yes">
-<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time>
+<part id="P1">"""
+ATTRIBUTES = """<attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time>
 <staves>2</staves><clef number="1"><sign>G</sign><line>2</line></clef>
-<clef number="2"><sign>F</sign><line>4</line></clef></attributes>
+<clef number="2"><sign>F</sign><line>4</line></clef></attributes>"""
+PIANO = f"""{PIANO_HEADER}<measure number="0" implicit="yes">
+{ATTRIBUTES}
 {hands(1, note("C"))}</measure>
 <measure number="1"><barline location="left"><repeat direction="forward"/></barline>
 {hands(4, note("D") + note(None) + note("E", 2, "start"))}</measure>

@@ -148,6 +148,8 @@ and MusicXML MIDI programs 1–6. Check nonstandard labels and staff layouts.
 - For alternating low notes and higher chords, keep the low notes at
   their original lengths. In repeating broken chords, keep the low anchors.
   For example, two groups of C2–G2–E3–G2 leave two short C2 attacks.
+  Each group must fit inside a bar. A low note at the end of one bar
+  cannot suppress the downbeat of the next. Groups can repeat in later bars.
   Keep stepwise bass runs in full. Inspect reported bars where the voices
   cross or a repeating figure might be an intentional bass run.
 - Prefer one octave down for the whole phrase within E1–G4. A gap of
@@ -248,6 +250,10 @@ requested accompaniment tracks. Playback follows the first part's route
 across all staves, including jumps printed only above the melody. Tempo
 and meter return to the written context at repeat destinations.
 
+- Both MIDI exports give independent pitched staves and voices separate
+  channels, even when they use the same instrument. This preserves a note
+  passed between piano hands at the same tick. Channel 10 stays reserved
+  for percussion. Export reports an error if melodic channels run out.
 - **Generated Bass** uses fingered electric bass (GM program 34, MIDI value
   33) at sounding pitch. If the source renderer claimed the planned channel,
   the exporter takes the first free melodic channel.

@@ -248,6 +248,26 @@ class TestScore(unittest.TestCase):
             self.assertIn((67, base + 6.25, base + 8), spans)
         self.assertEqual(len(spans), 10)
 
+    def test_shared_channels_reserve_percussion_and_later_instruments(self):
+        midi = score.mido.MidiFile()
+        for channel in (0, 0, 9, 9, *range(1, 9)):
+            track = midi.add_track()
+            track.append(score.mido.Message("program_change", channel=channel))
+            track.append(score.mido.Message("note_on", channel=channel))
+            track.append(score.mido.Message("note_off", channel=channel, time=120))
+        score.separate_channels(midi)
+        self.assertEqual(
+            [{msg.channel for msg in track} for track in midi.tracks],
+            [{c} for c in (0, 10, 9, 9, *range(1, 9))],
+        )
+
+    def test_channel_exhaustion_does_not_reuse_percussion(self):
+        midi = score.mido.MidiFile()
+        for channel in (*range(9), *range(10, 16), 0):
+            midi.add_track().append(score.mido.Message("note_on", channel=channel))
+        with self.assertRaisesRegex(ValueError, "No free MIDI channel"):
+            score.separate_channels(midi)
+
     def audit_tracks(self, *tracks):
         midi = score.mido.MidiFile(ticks_per_beat=120)
         for messages in tracks:
