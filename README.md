@@ -8,9 +8,13 @@ Open this folder in Codex, put sheet music in `scores/`, and ask Codex to run th
 
 Codex visually transcribes the PDF. The [skill](.agents/skills/pdf-to-score/SKILL.md) includes a Python helper for page rendering, MusicXML validation, layout checks and MIDI export. The helper alone does not recognize musical notation.
 
-## Development setup
+For a separate arrangement, try
 
-The [accompaniment specification](docs/accompaniment.md) describes the planned bass and drum options and their reference scores. Generation is not available yet.
+> Use $pdf-to-score to convert scores/Title.pdf and add bass and drums.
+
+You can also request bass or drums alone. The [accompaniment guide](docs/accompaniment.md) covers output names, supported meters and reference scores.
+
+## Development setup
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run these commands from the repository root. The first command creates `.venv` with Python 3.12 and installs the versions recorded in `uv.lock`. The first run may download Python and dependencies.
 

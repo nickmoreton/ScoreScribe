@@ -1,8 +1,7 @@
 # Optional accompaniment
 
-This is the planned workflow for [issue #7](https://github.com/nickmoreton/ScoreScribe/issues/7).
-Generation is not available yet. The PDF transcription remains the source of
-all written parts and chord symbols.
+The verified PDF transcription supplies the original parts, chord symbols
+and navigation. Accompaniment is optional.
 
 ## Request and delivery
 
@@ -11,7 +10,7 @@ a separate arrangement. For example, “Convert Study.pdf and add bass and drums
 selects both instruments. If the user asks for accompaniment without naming
 instruments, ask which ones to add.
 
-| Request | Planned helper selection | Additional output stem |
+| Request | Helper selection | Additional output stem |
 | --- | --- | --- |
 | Convert Study.pdf | Omit the option | None |
 | Add bass | `--accompaniment bass` | `Study - With Bass` |
@@ -31,6 +30,27 @@ establish this. Check the instrument identity and part label. Ask if unclear.
 Keep existing parts unchanged and report skipped instruments. If only drums
 are missing from a request for both, use the drums selection and stem, and
 vice versa. If nothing remains to add, deliver only the transcription.
+
+### Run the helper
+
+After verifying the transcription, run the following from the project root
+for a score independently counted at 52 performed quarters.
+
+```sh
+uv run --locked python .agents/skills/pdf-to-score/scripts/score.py check \
+  "scores/Study - From PDF.musicxml" --quarters 52 --accompaniment both
+```
+
+The helper writes the arrangement beside the input. Use
+`--arrangement-format musicxml` or `--arrangement-format midi` to limit
+the arrangement to one format. The existing `--midi PATH` option writes
+the original transcription only. Both generators share the same timeline
+and each requested part is generated once for both exporters.
+
+Review the source instrumentation before choosing a selection. The helper
+recognizes common English part and instrument names and GM bass programs.
+Unusual labels require visual confirmation. If channel 10 is occupied by
+other percussion, the drum exporter reports a conflict.
 
 ## Reference scores
 
