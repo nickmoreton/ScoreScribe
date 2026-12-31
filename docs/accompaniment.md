@@ -49,3 +49,33 @@ N.C. silences bass at quarters 5–7 while the melody continues. It does
 not require drums to stop. Both generated parts must rest from 8 to 9.
 In Endings, the return restores G at quarter 8. The second ending starts
 at 12 and the last two quarters are silent.
+
+## Shared timeline
+
+Call `build_timeline(score)` from [timeline.py](../.agents/skills/pdf-to-score/scripts/timeline.py)
+with the verified music21 score returned by `score.check`. The helper works
+on a copy. It expects aligned parts, an initial meter and navigation in the
+first part. Verify the performed route against the PDF, particularly for
+jumps that music21 may fail to recognize.
+
+- `bars` stores each written measure once, with a zero-based index, printed
+  label, written start, actual length, pickup padding and explicit changes.
+- `visits` follows playback order. Each visit references a written bar and
+  has its own start. Add a span's local offset to that start for playback
+  time. Starts, offsets and lengths use exact fractions of a quarter note.
+  `length` includes the last rest.
+- A span's state includes meter, key signature in fifths, mode when known,
+  quarter notes per minute and the latest rehearsal mark. Jumps restore
+  written context at the destination. Harmony carries along the performed
+  route until a new symbol or N.C. appears.
+- Pitch names use music21 spelling (`F#`, `B-`). Bass includes the resolved
+  inversion or slash pitch. The initial vocabulary covers major, minor,
+  diminished and augmented triads, suspended seconds and fourths, and
+  dominant, major, minor, half-diminished and diminished sevenths.
+- `none` means an explicit N.C. Missing symbols before the first chord,
+  conflicting simultaneous symbols, unsupported qualities and modified
+  degrees leave bass unresolved. Check `diagnostics` for the written bar
+  and one-based beat, counted in denominator units with pickup padding.
+- Exact text directions “Break” and “Resume” (case insensitive) toggle
+  full-band silence. The final rest across all parts also sets `stop`.
+  An ordinary internal melody rest or N.C. alone does not stop drums.
