@@ -58,6 +58,71 @@ class TestArrangementMidi(unittest.TestCase):
         )
         return file
 
+    def test_numbered_endings_before_ds_al_coda_on_top_staff(self):
+        source, bars = study(7)
+        bars[0].insert(0, m21.repeat.Segno())
+        bars[1].insert(4, m21.repeat.Coda("To Coda"))
+        bars[0].leftBarline = m21.bar.Repeat(direction="start")
+        bars[3].rightBarline = m21.bar.Repeat(direction="end", times=3)
+        part = source.parts[0]
+        part.insert(0, m21.spanner.RepeatBracket(bars[2], bars[3], number="1,2"))
+        part.insert(0, m21.spanner.RepeatBracket(bars[4], number="3"))
+        bars[4].insert(4, m21.repeat.DalSegnoAlCoda())
+        bars[5].insert(0, m21.repeat.Coda())
+        lower, measures = study(7)
+        for i, bar in enumerate(measures):
+            bar.notes[0].pitch.midi = 48 + i
+        source.insert(0, lower.parts[0])
+        route = [1, 2, 3, 4, 1, 2, 3, 4, 1, 2, 5, 1, 2, 6, 7]
+        self.assertEqual(
+            [v.bar.index + 1 for v in build_timeline(source).visits], route
+        )
+        path = self.folder / "plain.mid"
+        score.export(source, path, 60)
+        for midi in (mido.MidiFile(path), self.render(source, "drums")):
+            self.assertEqual(
+                notes(midi, midi.tracks[2]),
+                [(4 * i, 47 + bar) for i, bar in enumerate(route)],
+            )
+
+    def test_repeat_return_without_the_written_tie_start(self):
+        source, bars = study(3)
+        bars[0].notes[0].tie = m21.tie.Tie("start")
+        bars[1].notes[0].tie = m21.tie.Tie("stop")
+        bars[1].leftBarline = m21.bar.Repeat(direction="start")
+        bars[2].rightBarline = m21.bar.Repeat(direction="end")
+        midi = self.render(source, "drums")
+        self.assertEqual(
+            notes(midi, midi.tracks[1]), [(0, 69), (8, 69), (12, 69), (16, 69)]
+        )
+        self.assertEqual(bars[1].notes[0].tie.type, "stop")
+
+    def test_partial_chord_tie_and_overlapping_voices(self):
+        source, (bar,) = study(1)
+        bar.remove(bar.notes[0])
+        bar.insert(0, m21.tempo.MetronomeMark(number=96))
+        melody = m21.stream.Voice(id="1")
+        start = m21.note.Note("E4", quarterLength=2)
+        start.tie = m21.tie.Tie("start")
+        chord = m21.chord.Chord(["C4", "E4"], quarterLength=2)
+        chord.notes[1].tie = m21.tie.Tie("stop")
+        melody.append([start, chord])
+        other = m21.stream.Voice(id="2")
+        other.insert(1, m21.note.Note("E4", quarterLength=2))
+        bar.insert(0, melody)
+        bar.insert(0, other)
+        path = self.folder / "voices.mid"
+        score.export(source, path, 4)
+        for midi in (mido.MidiFile(path), self.render(source, "drums")):
+            first, second = midi.tracks[1:3]
+            self.assertEqual(notes(midi, first), [(0, 64), (2, 60)])
+            self.assertEqual(sorted(notes(midi, first, "note_off")), [(4, 60), (4, 64)])
+            self.assertEqual(notes(midi, second), [(1, 64)])
+            self.assertEqual(notes(midi, second, "note_off"), [(3, 64)])
+            self.assertAlmostEqual(midi.length, 2.5)
+        self.assertEqual(chord.notes[1].tie.type, "stop")
+        self.assertEqual(len(bar.voices), 2)
+
     def test_selections_and_channel_allocation(self):
         source = read(PICKUP)
         baseline = self.folder / "source.mid"

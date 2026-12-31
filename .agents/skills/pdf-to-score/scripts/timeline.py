@@ -155,6 +155,40 @@ def _read_bar(index, measures, start):
     ), last_sound
 
 
+def playback_route(part):
+    """Expand an owned top staff, retaining only the chosen ending on each pass."""
+    for index, bar in enumerate(part.getElementsByClass(m21.stream.Measure)):
+        bar.editorial.sourceIndex = index
+
+    # With a D.S./D.C., music21 can expand the backward repeats but walk
+    # straight through consecutive alternative endings on the final pass.
+    # At such a junction the later ending replaces the whole preceding one.
+    endings = {}
+    for bracket in part.recurse().getElementsByClass(m21.spanner.RepeatBracket):
+        if bracket.numberRange and len(bracket):
+            first = bracket.getFirst().editorial.sourceIndex
+            last = bracket.getLast().editorial.sourceIndex
+            endings[first] = (list(range(first, last + 1)), bracket.numberRange)
+
+    route = []
+    previous = None
+    for bar in part.expandRepeats().getElementsByClass(m21.stream.Measure):
+        index = bar.editorial.sourceIndex
+        if index in endings:
+            current, numbers = endings[index]
+            if previous:
+                prior, passes = previous
+                if (
+                    prior[-1] + 1 == index
+                    and max(passes) < min(numbers)
+                    and route[-len(prior) :] == prior
+                ):
+                    del route[-len(prior) :]
+            previous = current, numbers
+        route.append(index)
+    return route
+
+
 def build_timeline(score: m21.stream.Score) -> Timeline:
     """Follow the first part's navigation. Never tag or expand the caller's score."""
     parts = list(deepcopy(score).parts)
@@ -165,7 +199,6 @@ def build_timeline(score: m21.stream.Score) -> Timeline:
     context = State()
     written = Fraction(0)
     for index, measures in enumerate(zip(*rows)):
-        measures[0].editorial.sourceIndex = index
         bar, end = _read_bar(index, measures, written)
         # Meter, key and directions belong to their written location.
         # Harmony alone carries from the last performed visit.
@@ -177,10 +210,7 @@ def build_timeline(score: m21.stream.Score) -> Timeline:
         ends.append(end)
         written += bar.length
 
-    expanded = parts[0].expandRepeats()
-    route = [
-        m.editorial.sourceIndex for m in expanded.getElementsByClass(m21.stream.Measure)
-    ]
+    route = playback_route(parts[0])
     if not route:
         raise ValueError("Empty playback route")
     # Only trailing silence across all parts is an implicit full-band stop.
