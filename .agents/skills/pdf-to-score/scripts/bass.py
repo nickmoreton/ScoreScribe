@@ -7,6 +7,7 @@ from itertools import pairwise
 
 from arrangement import Event
 from music21.pitch import Pitch
+from piano_bass import piano_events
 from timeline import Bar, State, Timeline, Visit
 
 
@@ -89,11 +90,15 @@ def _bar_events(bar: Bar, visits: list[Visit], diagnostics: list[str]):
     return events
 
 
-def generate_bass(timeline: Timeline) -> BassLine:
+def generate_bass(timeline: Timeline, piano_staff=None) -> BassLine:
     """Return written events for arrange(bass=...) and any skipped passages."""
     visits = defaultdict(list)
     for visit in timeline.visits:
         visits[visit.bar.index].append(visit)
+    if piano_staff is not None:
+        warnings = []
+        notes = piano_events(piano_staff, timeline, visits, warnings)
+        return BassLine(notes, tuple(dict.fromkeys(warnings)))
     diagnostics = list(timeline.diagnostics)
     events = []
     for bar in timeline.bars:

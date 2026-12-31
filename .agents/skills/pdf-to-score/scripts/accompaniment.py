@@ -16,6 +16,8 @@ from timeline import build_timeline
 def _inventory(root):
     sources = []
     existing = set()
+    piano = None
+    staff_index = 0
     for entry, part in zip(
         root.findall("part-list/score-part"), root.findall("part"), strict=True
     ):
@@ -52,8 +54,15 @@ def _inventory(root):
         staves = max(
             (int(n) for n in part.xpath("measure/attributes/staves/text()")), default=1
         )
+        # music21 splits a MusicXML piano part into one PartStaff per staff.
+        if piano is None and (
+            any("piano" in n or n.strip(". ") == "pno" for n in names)
+            or programs.intersection(range(1, 7))
+        ):
+            piano = staff_index + min(staves, 2) - 1
+        staff_index += staves
         sources.append(SourcePart(entry.get("id"), staves, channels))
-    return tuple(sources), existing
+    return tuple(sources), existing, piano
 
 
 def _targets(source, parts):
@@ -71,7 +80,7 @@ def _targets(source, parts):
 
 
 def deliver(source, verified, selection, quarters, output_format):
-    sources, existing = _inventory(score.validate_xml(source))
+    sources, existing, piano = _inventory(score.validate_xml(source))
     requested = {"bass", "drums"} if selection == "both" else {selection}
     for name in sorted(existing & requested):
         print(f"Skipped {name}: already present in source")
@@ -86,7 +95,10 @@ def deliver(source, verified, selection, quarters, output_format):
     lines = {}
     for name, generator in (("bass", generate_bass), ("drums", generate_drums)):
         if name in requested:
-            line = generator(timeline)
+            if name == "bass" and piano is not None:
+                line = generator(timeline, verified.parts[piano])
+            else:
+                line = generator(timeline)
             lines[name] = line.events
             for warning in line.diagnostics:
                 print(f"{name}: {warning}")
