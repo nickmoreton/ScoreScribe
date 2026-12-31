@@ -21,6 +21,8 @@ import pymupdf
 import verovio
 from lxml import etree as et
 
+from section_markers import add_sections, printed_sections
+
 SCHEMAS = Path(__file__).resolve().parents[1] / "schemas"
 
 
@@ -459,7 +461,7 @@ def resolve_ties(part):
     require(not held, f"Unfinished playback ties: {list(held)}")
 
 
-def render_midi(played, expected):
+def render_midi(played, expected, sections=None):
     """Render an owned playback copy. Musical labels are silent in MIDI."""
     for obj in list(played.recurse().getElementsByClass(m21.harmony.Harmony)):
         obj.activeSite.remove(obj)
@@ -474,10 +476,12 @@ def render_midi(played, expected):
     for part in played.parts:
         resolve_ties(part)
     mf = m21.midi.translate.streamToMidiFile(played, addEndDelay=False)
-    return finish_midi(mf.writestr(), planned, expected)
+    midi = finish_midi(mf.writestr(), planned, expected)
+    add_sections(midi, sections or printed_sections(played))
+    return midi
 
 
-def export(score, target, expected):
+def export(score, target, expected, sections=None):
     from chord_midi import add_chord_track
     from timeline import build_timeline, playback_route
 
@@ -487,7 +491,7 @@ def export(score, target, expected):
         route = [visit.bar.index for visit in timeline.visits]
     else:
         route = playback_route(deepcopy(score.parts[0]))
-    midi = render_midi(playback_copy(score, route), expected)
+    midi = render_midi(playback_copy(score, route), expected, sections)
     if timeline:
         add_chord_track(midi, timeline)
     output = io.BytesIO()
@@ -512,6 +516,10 @@ def main():
         "--layout", help="Comma-separated system bar counts, slash between pages"
     )
     xml.add_argument("--midi", type=Path)
+    xml.add_argument(
+        "--section", action="append", nargs=2, metavar=("QUARTER", "NAME"),
+        help="Override printed sections with a performed quarter offset and name (repeatable)",
+    )
     xml.add_argument(
         "--quarters", type=Fraction, help="Expected performed length including repeats"
     )
@@ -540,7 +548,7 @@ def main():
         if args.midi:
             if not args.quarters:
                 cli.error("--midi needs --quarters")
-            export(score, args.midi, args.quarters)
+            export(score, args.midi, args.quarters, args.section)
         if args.accompaniment:
             from accompaniment import deliver
 
