@@ -10,6 +10,7 @@
 import argparse
 import io
 from collections import Counter, defaultdict
+from copy import deepcopy
 from fractions import Fraction
 from itertools import groupby
 from pathlib import Path
@@ -299,9 +300,23 @@ def performance_times(played, expected):
     return attacks, releases
 
 
-def finish_midi(data, planned, expected):
+def finish_midi(data, planned, expected, extra_voices=0):
     """Verify note timing before extending track ends over written silence."""
     midi = mido.MidiFile(file=io.BytesIO(data))
+    # music21 assigns one channel per program. Independent voices can
+    # sustain the same pitch concurrently, so isolate their entire tracks.
+    used = {msg.channel for track in midi.tracks for msg in track if not msg.is_meta}
+    free = iter(sorted(set(range(16)) - used - {9}))
+    for track in midi.tracks[len(midi.tracks) - extra_voices :]:
+        channels = {msg.channel for msg in track if not msg.is_meta}
+        if channels == {9}:
+            continue
+        require(len(channels) == 1, "Expected one instrument channel per extra voice")
+        channel = next(free, None)
+        require(channel is not None, "No free MIDI channel for independent voice")
+        for msg in track:
+            if not msg.is_meta:
+                msg.channel = channel
     unit = midi.ticks_per_beat
     end = round(expected * unit)
     attacks, releases = [], []
@@ -335,6 +350,108 @@ def finish_midi(data, planned, expected):
     return output.getvalue()
 
 
+def reconnect_ties(previous, following):
+    """Keep only sound ties that actually meet across a playback jump."""
+
+    def boundary(bar, outgoing):
+        result = {}
+        for event in bar.recurse().notes:
+            if not event.tie:
+                continue
+            at = event.getOffsetInHierarchy(bar)
+            if outgoing:
+                if at + event.quarterLength != bar.highestTime:
+                    continue
+            elif at != 0:
+                continue
+            site = event.activeSite
+            voice = str(site.id) if isinstance(site, m21.stream.Voice) else "1"
+            for note in event.notes if event.isChord else (event,):
+                if note.tie and note.tie.type != ("stop" if outgoing else "start"):
+                    result[voice, note.pitch.nameWithOctave] = note
+        return result
+
+    starts = boundary(previous, True)
+    stops = boundary(following, False)
+    for notes, other, remaining in ((starts, stops, "stop"), (stops, starts, "start")):
+        for key in notes.keys() - other.keys():
+            note = notes[key]
+            note.tie = m21.tie.Tie(remaining) if note.tie.type == "continue" else None
+
+
+def playback_copy(source, route):
+    played = deepcopy(source)
+    # The MIDI translator expands repeats internally. Consume navigation once.
+    for mark in list(
+        played.recurse().getElementsByClass(
+            (m21.repeat.RepeatMark, m21.spanner.RepeatBracket)
+        )
+    ):
+        mark.activeSite.remove(mark)
+    # Some scores print jumps only on the top staff. Apply its route to all parts.
+    for part in played.parts:
+        bars = list(part.getElementsByClass(m21.stream.Measure))
+        part.remove(bars)
+        previous = None
+        for visit, index in enumerate(route):
+            bar = deepcopy(bars[index])
+            if visit and index != route[visit - 1] + 1:
+                reconnect_ties(previous, bar)
+            previous = bar
+            part.append(bar)
+    return played
+
+
+def separate_voices(played):
+    """Keep simultaneous voices independent during tie resolution and playback."""
+    extras = []
+    for part in list(played.parts):
+        bars = list(part.getElementsByClass(m21.stream.Measure))
+        if not any(len(bar.voices) > 1 for bar in bars):
+            continue
+        # Keep the original primary staff with its tempo marks and dynamics.
+        # voicesToParts copies only a subset of measure-level directions.
+        voices = list(part.voicesToParts(separateById=True).parts)
+        extras.extend(row for row in voices[1:] if row.recurse().notes)
+        primary = next(bar.voices[0].id for bar in bars if bar.voices)
+        for bar in bars:
+            for voice in list(bar.voices):
+                if voice.id != primary:
+                    bar.remove(voice)
+    for row in extras:
+        played.insert(0, row)
+    return len(extras)
+
+
+def resolve_ties(part):
+    """Join individual chord tones before music21 can tie whole chords."""
+    held = {}
+    for event in list(part.recurse().notes):
+        if not event.tie:
+            continue
+        container = event.activeSite
+        offset = event.offset
+        at = event.getOffsetInHierarchy(part)
+        length = event.quarterLength
+        container.remove(event)
+        for note in event.notes if event.isChord else (event,):
+            key = note.pitch.nameWithOctave
+            tie = note.tie
+            note.tie = None
+            if tie and tie.type in ("stop", "continue"):
+                require(key in held, f"Missing tie start for {key} at {at}")
+                start, end = held.pop(key)
+                require(end == at, f"Interrupted tie for {key} at {at}")
+                start.quarterLength += length
+            else:
+                start = note
+                start.quarterLength = length
+                container.insert(offset, start)
+            if tie and tie.type in ("start", "continue"):
+                held[key] = start, at + length
+    require(not held, f"Unfinished playback ties: {list(held)}")
+
+
 def render_midi(played, expected):
     """Render an owned playback copy. Musical labels are silent in MIDI."""
     for obj in list(played.recurse().getElementsByClass(m21.harmony.Harmony)):
@@ -346,12 +463,18 @@ def render_midi(played, expected):
     )
     realize_graces(played)
     planned = performance_times(played, expected)
+    extra_voices = separate_voices(played)
+    for part in played.parts:
+        resolve_ties(part)
     mf = m21.midi.translate.streamToMidiFile(played, addEndDelay=False)
-    return finish_midi(mf.writestr(), planned, expected)
+    return finish_midi(mf.writestr(), planned, expected, extra_voices)
 
 
 def export(score, target, expected):
-    data = render_midi(score.expandRepeats(), expected)
+    from timeline import playback_route
+
+    route = playback_route(deepcopy(score.parts[0]))
+    data = render_midi(playback_copy(score, route), expected)
     audit(data)
     with target.open("xb") as dest:
         dest.write(data)

@@ -1,7 +1,6 @@
 """Render generated parts against the same performed route as the source."""
 
 from collections import defaultdict
-from copy import deepcopy
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -21,20 +20,7 @@ KIT = {Hit.KICK: 36, Hit.SNARE: 38, Hit.HI_HAT: 42}
 def _source_midi(source, timeline):
     if build_timeline(source) != timeline:
         raise ValueError("Source and arrangement timelines differ")
-    played = deepcopy(source)
-    # The MIDI translator expands repeats internally. Consume navigation once.
-    for mark in list(
-        played.recurse().getElementsByClass(
-            (m21.repeat.RepeatMark, m21.spanner.RepeatBracket)
-        )
-    ):
-        mark.activeSite.remove(mark)
-    # Some scores print jumps only on the top staff. Apply its route to all parts.
-    for part in played.parts:
-        bars = list(part.getElementsByClass(m21.stream.Measure))
-        part.remove(bars)
-        for visit in timeline.visits:
-            part.insert(visit.start, deepcopy(bars[visit.bar.index]))
+    played = score.playback_copy(source, [v.bar.index for v in timeline.visits])
     data = score.render_midi(played, timeline.length)
     return mido.MidiFile(file=BytesIO(data))
 
