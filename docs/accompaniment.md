@@ -94,7 +94,7 @@ jumps that music21 may fail to recognize.
   dominant, major, minor, half-diminished and diminished sevenths.
 - `none` means an explicit N.C. Missing symbols before the first chord,
   conflicting simultaneous symbols, unsupported qualities and modified
-  degrees leave bass unresolved. Check `diagnostics` for the written bar
+  degrees leave the chord fallback unresolved. Check `diagnostics` for the written bar
   and one-based beat, counted in denominator units with pickup padding.
 - Exact text directions “Break” and “Resume” (case insensitive) toggle
   full-band silence. The final rest across all parts also sets `stop`.
@@ -132,9 +132,36 @@ ties broken by a repeat or jump before either exporter runs.
 
 ## Electric bass pattern
 
-Call [`generate_bass(timeline)`](../.agents/skills/pdf-to-score/scripts/bass.py)
+Call [`generate_bass(timeline, piano_staff)`](../.agents/skills/pdf-to-score/scripts/bass.py)
 once. Pass `line.events` to `arrange(..., bass=line.events)` and report
-`line.diagnostics`, which includes the timeline's harmony warnings.
+`line.diagnostics`. MusicXML and MIDI share the same written events.
+
+### Piano doubling
+
+The helper uses the second staff of the first piano part, or its only staff
+for a single-staff piano. It recognises names containing “piano”, “Pno.”
+and MusicXML MIDI programs 1–6. Check nonstandard labels and staff layouts.
+
+- Follow the lower voice, preserving written rests, lengths, syncopation
+  and ties. A chord change alone never starts a new bass note. Missing,
+  unsupported or conflicting chords leave the piano line intact.
+- For alternating low notes and higher chords, keep the low notes at
+  their original lengths. In repeating broken chords, keep the low anchors.
+  For example, two groups of C2–G2–E3–G2 leave two short C2 attacks.
+  Keep stepwise bass runs in full. Inspect reported bars where the voices
+  cross or a repeating figure might be an intentional bass run.
+- Prefer one octave down for the whole phrase within E1–G4. A gap of
+  two quarter notes starts a new phrase. Keep the original octave if
+  lowering the phrase would lose a low note. Shift again only as needed
+  to fit the instrument. Ignore zero-duration grace notes.
+- N.C., Break and final silence override the piano. If repeat visits
+  disagree about silence, rest during the disputed interval on all passes.
+  Check reported ties interrupted by jumps or stops.
+
+### Chord fallback
+
+Only an absent piano staff selects `generate_bass(timeline)`. A silent bar
+in a piano part stays silent. The fallback reports unresolved harmony.
 
 Play the resolved slash or inversion bass, otherwise the root. Use the lowest
 matching pitch on a standard four-string bass, sounding E1–D♯2 (28–39).

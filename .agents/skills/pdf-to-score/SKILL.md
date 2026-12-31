@@ -77,18 +77,18 @@ uv run --no-project --python 3.12 "$tool" check "$work/Title.musicxml" \
    output, add `--arrangement-format musicxml` or `--arrangement-format midi`.
    Omit `--midi` on this second run because that option writes the original
    transcription. Never use a generated arrangement as the source.
-4. Review the printed diagnostics by instrument and bar. Bass follows supplied
-   harmony and rests through N.C. or unresolved harmony. Drums can continue
-   through N.C. Both respect Break and Resume directions and final silence.
-   Supported meters are 2/2, 2/4, 3/4, 4/4, 6/8, 9/8 and 12/8. Report
-   unsupported bars and repeat conflicts. Never infer missing chords.
-   Bass supports major, minor, augmented and diminished triads, sus2, sus4,
-   and dominant, major, minor, diminished and half-diminished sevenths.
-   Check slash basses and inversions against the PDF. Modified degrees
-   and unsupported qualities leave the affected bass passage silent.
-   Both patterns rest in unsupported meters. If visits disagree about
-   a bass pitch or a drum stop, the affected part rests at that point
-   on every pass.
+4. Review the printed diagnostics by instrument and bar. Check the generated
+   bass against the piano bass voice in the PDF. Preserve its rhythm, ties
+   and rests. Keep low anchors of broken chords and complete walking lines.
+   Review flagged bars for ambiguous patterns or overlapping voices. Expect
+   an octave below the piano when the phrase fits E1–G4. Missing or conflicting
+   harmony does not override piano notes. Explicit N.C. silences bass.
+   Only without piano, check the chord fallback against printed roots,
+   slash basses and inversions. Never infer missing chords. Modified degrees
+   and unsupported qualities silence the chord fallback. Drums can continue
+   through N.C. Both parts respect Break, Resume and final silence.
+   The chord fallback and drums support 2/2, 2/4, 3/4, 4/4, 6/8, 9/8
+   and 12/8. Report unsupported bars and repeat conflicts.
 5. Check the arrangement separately. Allow automatic reflow in Verovio.
    Confirm original parts, lyrics, chords, repeat navigation, bass octave
    and simultaneous kit hits. For MIDI check the performed route, independent

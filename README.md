@@ -29,15 +29,16 @@ are preserved. The arrangement keeps the supplied parts and labels new staves
 and tracks **Generated Bass** and **Generated Drums**. A part already present
 is skipped. The arrangement can reflow to fit the extra staves.
 
-Both patterns support **2/2, 2/4, 3/4, 4/4, 6/8, 9/8 and 12/8**. The bass
-follows printed chord symbols, including slash basses and inversions.
-Supported chords include major, minor, diminished and augmented triads,
-sus2, sus4, and dominant, major, minor, diminished and half-diminished sevenths.
+Generated bass follows the piano bass line, including passing notes, ties
+and rests. It prefers an octave below the piano when the phrase fits.
+Review flagged bars where a broken chord might also be a bass run.
+An explicit N.C. silences bass even when the pianist keeps playing.
 
-Without usable chord symbols the bass rests. Drums can continue through
-missing chords and N.C. Both parts rest during explicit breaks and final
-silence. Review reported unsupported meters, chord changes and repeat
-conflicts. Each instrument has one pattern. See the [accompaniment guide](docs/accompaniment.md)
+Without a piano part, bass follows printed chords, including slash basses
+and inversions, and rests when harmony is unresolved. The chord pattern
+and drums support **2/2, 2/4, 3/4, 4/4, 6/8, 9/8 and 12/8**.
+Drums can continue through missing chords and N.C. Both parts respect
+breaks and final silence. See the [accompaniment guide](docs/accompaniment.md)
 for timing rules, limitations and the [sample review](docs/accompaniment.md#sample-review).
 
 ## Development setup
