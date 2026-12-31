@@ -79,3 +79,33 @@ jumps that music21 may fail to recognize.
 - Exact text directions “Break” and “Resume” (case insensitive) toggle
   full-band silence. The final rest across all parts also sets `stop`.
   An ordinary internal melody rest or N.C. alone does not stop drums.
+
+## Generated parts
+
+[The arrangement model](../.agents/skills/pdf-to-score/scripts/arrangement.py)
+accepts the shared timeline, a tuple of `SourcePart` records and optional
+`bass` and `drums` event sequences. Call `arrange` with each source part's
+ID, staff count and reserved channels. It returns the timeline and validated
+accompaniment parts separately from the original score. Omit a sequence to
+skip that instrument. An empty sequence cannot cover the score.
+
+| Generated ID | Sound | Assignment |
+| --- | --- | --- |
+| `GeneratedBass` | Electric bass, sounding E1–G4 (28–67) | First free melodic channel, excluding 10 |
+| `GeneratedDrums` | Kick, snare and closed hi-hat | Channel 10 |
+
+Staff and channel numbers start at one. New staves follow all source staves
+in bass then drums order. An occupied generated ID, unavailable channel or
+invalid assignment raises an error.
+
+Each `Event` uses a zero-based written bar index and a local onset and
+duration in integer or fractional quarters. Supply a sounding pitch for bass,
+a tuple of simultaneous `Hit` values for drums, or neither for a rest.
+Use separate numbered drum voices for different durations. Each generated
+voice must fill every actual bar, including the pickup, with explicit rests
+for silence. Two voices cannot overlap on the same kit sound.
+
+Split sustained bass notes at barlines. Set `tie_out` on the first event,
+`tie_in` on the last and both on intermediate events. The same pitch must
+continue without interruption in written and performed order. This catches
+ties broken by a repeat or jump before either exporter runs.
