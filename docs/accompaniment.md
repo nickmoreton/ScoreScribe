@@ -233,3 +233,34 @@ Before creating the target, the exporter reads the serialized MIDI back,
 compares all tracks and end ticks with the planned messages, and audits for
 overlaps and unmatched note events. The reference tests independently check
 attack and release times against the reimported MusicXML for both studies.
+
+## Sample review
+
+For [issue #15](https://github.com/nickmoreton/ScoreScribe/issues/15), the
+reviewer confirmed that the Pickup and Endings examples passed the following
+checks in Dorico and Logic Pro.
+
+| Review | Result |
+| --- | --- |
+| Original and generated staves visible in Dorico | Passed |
+| Electric bass sounds in the intended octave | Passed |
+| Kick, snare and closed hi-hat produce the intended sounds | Passed |
+| Bass and drum tracks can be muted independently in Logic Pro | Passed |
+| Timing and musical fit with the melody | Passed |
+
+[The delivery tests](../.agents/skills/pdf-to-score/scripts/test_delivery.py)
+run the helper on the same two studies in four modes. They check the
+transcription alone, bass only, drums only and both. Each test compares
+written and expanded MusicXML notes and saved MIDI attacks and releases
+with independently counted events. Pickup ends at quarter 9 after one
+silent quarter. Endings returns to bar 1 at quarter 8 and ends at quarter
+16 after two silent quarters. Test outputs stay in temporary directories.
+
+### Limits of the review
+
+These tests start with verified MusicXML. They do not assess visual
+transcription accuracy on an unfamiliar PDF. The human review covers
+the two short 4/4 studies. Check other meters, longer scores, unusual
+instrument labels and complex navigation against the supplied PDF.
+The helper uses one pattern per instrument and takes the playback route
+from the first part. It cannot infer harmony from a melody or recording.

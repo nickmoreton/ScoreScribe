@@ -8,11 +8,37 @@ Open this folder in Codex, put sheet music in `scores/`, and ask Codex to run th
 
 Codex visually transcribes the PDF. The [skill](.agents/skills/pdf-to-score/SKILL.md) includes a Python helper for page rendering, MusicXML validation, layout checks and MIDI export. The helper alone does not recognize musical notation.
 
-For a separate arrangement, try
+## Optional bass and drums
+
+The transcription contains only the music supplied in the PDF. To keep that
+transcription and get a separate arrangement, try one of these requests.
 
 > Use $pdf-to-score to convert scores/Title.pdf and add bass and drums.
 
-You can also request bass or drums alone. The [accompaniment guide](docs/accompaniment.md) covers output names, supported meters and reference scores.
+> Use $pdf-to-score to convert scores/Title.pdf and add drums only.
+
+| Request | Files in `scores/` (each stem gets `.musicxml` and `.mid`) |
+| --- | --- |
+| Transcribe | `Title - From PDF` |
+| Add bass | Original pair plus `Title - With Bass` |
+| Add drums | Original pair plus `Title - With Drums` |
+| Add both | Original pair plus `Title - With Bass and Drums` |
+
+Ask for MusicXML or MIDI alone if you only need one format. Existing files
+are preserved. The arrangement keeps the supplied parts and labels new staves
+and tracks **Generated Bass** and **Generated Drums**. A part already present
+is skipped. The arrangement can reflow to fit the extra staves.
+
+Both patterns support **2/2, 2/4, 3/4, 4/4, 6/8, 9/8 and 12/8**. The bass
+follows printed chord symbols, including slash basses and inversions.
+Supported chords include major, minor, diminished and augmented triads,
+sus2, sus4, and dominant, major, minor, diminished and half-diminished sevenths.
+
+Without usable chord symbols the bass rests. Drums can continue through
+missing chords and N.C. Both parts rest during explicit breaks and final
+silence. Review reported unsupported meters, chord changes and repeat
+conflicts. Each instrument has one pattern. See the [accompaniment guide](docs/accompaniment.md)
+for timing rules, limitations and the [sample review](docs/accompaniment.md#sample-review).
 
 ## Development setup
 
