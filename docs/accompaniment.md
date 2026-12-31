@@ -164,3 +164,29 @@ rest and resume on the next available subdivision. If visits disagree about
 a stop, rest that interval on every pass and report its written bar and
 quarter offset. Report and rest bars with unsupported meters, mid-bar
 meter changes or no playback visits.
+
+## Editable MusicXML arrangement
+
+Use [`export_arrangement(source, target, plan)`](../.agents/skills/pdf-to-score/scripts/arrangement_xml.py)
+with the verified MusicXML source path, an unused output path and the
+`Arrangement` returned by `arrange`. The exporter checks the source timeline
+against the plan and validates the result before creating the file.
+The source stays intact. Only the copy drops fixed measure widths, page
+and system breaks and per-break spacing so the additional staves can reflow.
+
+Written repeats and endings appear in the added parts. The original parts
+retain lyrics, chord symbols and navigation directions. Use the shared
+timeline for playback jumps when exporting MIDI. The bass uses an ordinary
+bass clef and sounds one octave below its written pitch.
+
+| Kit sound | Staff position | Notehead | GM note | MusicXML midi-unpitched |
+| --- | --- | --- | --- | --- |
+| Kick | F4 | Normal | 36 | 37 |
+| Snare | C5 | Normal | 38 | 39 |
+| Closed hi-hat | G5 | Cross | 42 | 43 |
+
+Each kit sound has its own instrument ID. Simultaneous hits share an onset
+and stem. Independent voices use separate passes through the measure.
+Music21 can read the staff positions and simultaneous notes but only imports
+the first MIDI instrument declaration for the kit. Check the individual
+instrument references in the XML and confirm kit mapping in Dorico.
