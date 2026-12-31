@@ -10,6 +10,8 @@ Codex visually transcribes the PDF. The [skill](.agents/skills/pdf-to-score/SKIL
 
 ## Development setup
 
+The [accompaniment specification](docs/accompaniment.md) describes the planned bass and drum options and their reference scores. Generation is not available yet.
+
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run these commands from the repository root. The first command creates `.venv` with Python 3.12 and installs the versions recorded in `uv.lock`. The first run may download Python and dependencies.
 
 ```sh
