@@ -55,6 +55,8 @@ Only add a separate arrangement when explicitly requested. For example,
 “Convert Title.pdf and add bass and drums” selects `both`. For one instrument
 use `bass` or `drums`. If the user requests unspecified accompaniment, ask
 which instruments to add. Otherwise finish with the transcription alone.
+For “Convert Title.pdf and add drums only”, keep all original parts and
+add just Generated Drums. For “Add bass only”, add just Generated Bass.
 
 1. Complete and verify the transcription above. Use only that new MusicXML
    as input. Keep the original files intact. Identify dedicated bass and kit
@@ -80,11 +82,21 @@ uv run --no-project --python 3.12 "$tool" check "$work/Title.musicxml" \
    through N.C. Both respect Break and Resume directions and final silence.
    Supported meters are 2/2, 2/4, 3/4, 4/4, 6/8, 9/8 and 12/8. Report
    unsupported bars and repeat conflicts. Never infer missing chords.
+   Bass supports major, minor, augmented and diminished triads, sus2, sus4,
+   and dominant, major, minor, diminished and half-diminished sevenths.
+   Check slash basses and inversions against the PDF. Modified degrees
+   and unsupported qualities leave the affected bass passage silent.
+   Both patterns rest in unsupported meters. If visits disagree about
+   a bass pitch or a drum stop, the affected part rests at that point
+   on every pass.
 5. Check the arrangement separately. Allow automatic reflow in Verovio.
    Confirm original parts, lyrics, chords, repeat navigation, bass octave
    and simultaneous kit hits. For MIDI check the performed route, independent
    named tracks, tempo changes and final rests. Report what remains to
-   confirm in Dorico and a MIDI player.
+   confirm in Dorico and a MIDI player. Check navigation against the first
+   part and flag discrepancies. Channel 10 must be free for generated drums.
+   Verify each kit sound individually because a MusicXML reader may load
+   only the first instrument declaration.
 6. Deliver the requested transcription and separate arrangement. Use
    `Title - With Bass`, `Title - With Drums` or `Title - With Bass and Drums`
    according to the parts actually added. If either destination filename
