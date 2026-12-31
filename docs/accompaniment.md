@@ -190,3 +190,26 @@ and stem. Independent voices use separate passes through the measure.
 Music21 can read the staff positions and simultaneous notes but only imports
 the first MIDI instrument declaration for the kit. Check the individual
 instrument references in the XML and confirm kit mapping in Dorico.
+
+## Multitrack MIDI arrangement
+
+Pass the verified music21 source score, a fresh target path and the same
+`Arrangement` used for MusicXML to
+[`export_arrangement_midi(source, target, plan)`](../.agents/skills/pdf-to-score/scripts/arrangement_midi.py).
+The type-1 file keeps the conductor and source tracks and appends only the
+requested accompaniment tracks. Playback follows the first part's route
+across all staves, including jumps printed only above the melody. Tempo
+and meter return to the written context at repeat destinations.
+
+- **Generated Bass** uses fingered electric bass (GM program 34, MIDI value
+  33) at sounding pitch. If the source renderer claimed the planned channel,
+  the exporter takes the first free melodic channel.
+- **Generated Drums** uses channel 10 and GM notes 36, 38 and 42 for kick,
+  snare and closed hi-hat. An occupied percussion channel stops export.
+- Tied bass notes sustain across barlines. Simultaneous kit hits share an
+  attack tick. Every track ends at the performed length, including final rests.
+
+Before creating the target, the exporter reads the serialized MIDI back,
+compares all tracks and end ticks with the planned messages, and audits for
+overlaps and unmatched note events. The reference tests independently check
+attack and release times against the reimported MusicXML for both studies.
